@@ -1,30 +1,50 @@
 version: 2
 updates:
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    groups:
-      actions:
-        patterns:
-          - "*"
-
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    open-pull-requests-limit: 15
+    reviewers:
+      - "paveg"
+    labels:
+      - "dependencies"
     groups:
-      vitest:
-        patterns:
-          - "vitest"
-          - "@vitest/*"
+      # Bundle only minor/patch updates so they ship as one PR each.
+      # Major bumps fall through and get one PR per package — each
+      # major is independent risk and deserves independent review.
       dev-dependencies:
         dependency-type: "development"
         update-types:
           - "minor"
           - "patch"
+      production-dependencies:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
-      # hono is a peerDependency — a semver-major bump needs a coordinated
-      # peer-range change and cannot be merged from an automated PR.
+      # Never auto-bump peer dep majors — those are coordinated with users
       - dependency-name: "hono"
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    open-pull-requests-limit: 3
+    reviewers:
+      - "paveg"
+    labels:
+      - "dependencies"
+      - "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
