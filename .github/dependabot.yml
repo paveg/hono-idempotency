@@ -8,8 +8,6 @@ updates:
       time: "09:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 15
-    reviewers:
-      - "paveg"
     labels:
       - "dependencies"
     groups:
@@ -39,8 +37,6 @@ updates:
       time: "09:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 3
-    reviewers:
-      - "paveg"
     labels:
       - "dependencies"
       - "ci"
