@@ -1,5 +1,11 @@
 # hono-idempotency
 
+## 0.9.2
+
+### Patch Changes
+
+- [#208](https://github.com/paveg/hono-idempotency/pull/208) [`c42f5ff`](https://github.com/paveg/hono-idempotency/commit/c42f5ffc24d37a1179cd06f4b6b2ba998115e096) Thanks [@paveg](https://github.com/paveg)! - No breaking changes. Build tooling moves to tsup 9, so the published `.js` and `.cjs` files are byte-identical to the previous release and only the type declarations are reshaped: type-only exports are emitted as `export type { … }`, and subpath declarations import shared types from `../index`. The shared declaration chunk is renamed (`types-CI-upMvQ` → `types-CLtBHiFL`); it is internal and not part of `exports`. The exported names and types are unchanged, and `attw` reports no resolution problems. Releases are tagged on GitHub again (changesets/action v2).
+
 ## 0.9.1
 
 ### Patch Changes
