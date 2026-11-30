@@ -97,9 +97,11 @@
 		"test:watch": "vitest",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
+		"knip": "knip",
 		"format": "biome format --write .",
 		"typecheck": "tsc --noEmit",
 		"test:compat": "tsc -p tsconfig.compat.json",
+		"test:attw": "attw --pack .",
 		"release": "pnpm build && changeset publish",
 		"version-packages": "changeset version && pnpm lint:fix"
 	},
@@ -139,18 +141,20 @@
 		}
 	},
 	"devDependencies": {
+		"@arethetypeswrong/cli": "0.18.5",
 		"@biomejs/biome": "^2.5.4",
-		"@changesets/changelog-github": "0.7.0",
+		"@changesets/changelog-github": "1.0.1",
 		"@changesets/cli": "^3.0.3",
 		"@vitest/coverage-v8": "^4.1.12",
 		"hono": "^4.13.7",
-		"hono-problem-details": "0.12.0",
+		"hono-problem-details": "0.13.0",
+		"knip": "6.44.1",
 		"lefthook": "2.2.1",
-		"tsup": "^8.5.1",
+		"tsup": "^9.0.0",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.12"
 	},
-	"packageManager": "pnpm@10.14.0",
+	"packageManager": "pnpm@10.33.2",
 	"pnpm": {
 		"onlyBuiltDependencies": [
 			"@biomejs/biome",
