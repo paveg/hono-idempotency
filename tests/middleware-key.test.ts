@@ -165,4 +165,43 @@ describe("key option", () => {
 		expect(await res1.json()).toEqual({ key: "evt_9" });
 		expect(hits).toEqual(["evt_9"]);
 	});
+
+	it("K12: uses a numeric key as its decimal string", async () => {
+		const { app, store, calls } = createApp(
+			async (c) => (await c.req.json<{ id: string }>()).id as unknown as string,
+		);
+
+		const res1 = await post(app, { id: 12345 });
+		const res2 = await post(app, { id: 12345 });
+
+		expect(res1.status).toBe(200);
+		expect(res2.status).toBe(200);
+		expect(res2.headers.get("Idempotency-Replayed")).toBe("true");
+		expect(calls()).toBe(1);
+		expect((await store.get("POST:/hooks/event:12345"))?.status).toBe("completed");
+	});
+
+	it("K13: treats a key that is neither a string nor a number as missing", async () => {
+		const { app, calls } = createApp(
+			async (c) => (await c.req.json<{ id: string }>()).id as unknown as string,
+		);
+
+		for (const id of [{ a: 1 }, ["evt"], true, null]) {
+			const res = await post(app, { id });
+			expect(res.status).toBe(200);
+			expect(res.headers.get("Idempotency-Replayed")).toBeNull();
+		}
+		expect(calls()).toBe(4);
+	});
+
+	it("K14: returns MISSING_KEY for a non-string key when required", async () => {
+		const { app, calls } = createApp(() => ({ id: "evt" }) as unknown as string, {
+			required: true,
+		});
+
+		const res = await post(app, { id: "evt" });
+
+		expect(res.status).toBe(400);
+		expect(calls()).toBe(0);
+	});
 });

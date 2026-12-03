@@ -125,7 +125,8 @@ app.post(
   "/webhooks/stripe",
   webhookVerify({ provider: stripe({ secret: env.STRIPE_WEBHOOK_SECRET }) }),
   idempotency({
-    store: kvStore({ namespace: env.IDEMPOTENCY_KV }),
+    // Keep records at least as long as the sender retries (Stripe: up to 3 days)
+    store: kvStore({ namespace: env.IDEMPOTENCY_KV, ttl: 3 * 24 * 60 * 60 }),
     cacheKeyPrefix: "stripe",
     key: async (c) => (await c.req.json<{ id?: string }>()).id,
   }),
@@ -136,7 +137,9 @@ app.post(
 );
 ```
 
-When `key` is set, `headerName` is ignored. Return `undefined` or an empty string when the request has no key; `required`, `maxKeyLength` and the fingerprint check apply to the returned key as they do to a header.
+When `key` is set, `headerName` is ignored. Return `undefined` or an empty string when the request has no key; `required`, `maxKeyLength` and the fingerprint check apply to the returned key as they do to a header. A number is used as its decimal string (some senders, such as Shopify, use numeric IDs), and any other non-string value is treated as no key.
+
+Set the store's `ttl` to at least the sender's retry window. Every store keeps records for 24 hours by default, so a redelivery after that runs the handler again. Stripe retries for up to 3 days, and GitHub and Standard Webhooks senders let you redeliver by hand.
 
 ### skipRequest
 

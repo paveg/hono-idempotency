@@ -32,6 +32,8 @@ export interface IdempotencyOptions {
 	 * Custom key extractor. When set, the key is taken from this function and
 	 * `headerName` is ignored. Return `undefined` (or an empty string) when the
 	 * request has no key; `required` and `maxKeyLength` apply to the result.
+	 * At runtime a number is used as its decimal string, and any other
+	 * non-string value is treated as no key.
 	 *
 	 * Use it for requests whose sender cannot set an Idempotency-Key header,
 	 * such as webhooks: `key: (c) => c.get("webhookId")`.

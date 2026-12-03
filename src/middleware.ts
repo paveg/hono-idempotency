@@ -23,7 +23,8 @@ const REPLAY_HEADER = "Idempotency-Replayed";
 const encoder = new TextEncoder();
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 // Lone UTF-16 surrogates make encodeURIComponent throw. A header value cannot
-// carry one, but a key returned by the `key` option (e.g. from a JSON body) can.
+// carry one, but a key returned by the `key` option (e.g. from a JSON body) or a
+// cacheKeyPrefix can.
 // Encode them as %uXXXX, which encodeURIComponent never emits, so distinct keys
 // stay distinct and well-formed keys encode exactly as before.
 const LONE_SURROGATE = /([\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/;
@@ -35,6 +36,15 @@ const encodeKey = (key: string): string =>
 			i % 2 === 1 ? `%u${part.charCodeAt(0).toString(16).toUpperCase()}` : encodeURIComponent(part),
 		)
 		.join("");
+
+// The `key` option's Context is loosely typed, so a JSON body ID can arrive as a
+// number (e.g. Shopify) or any other value at runtime. Numbers keep their decimal
+// form; anything else is treated as no key.
+const toKey = (value: unknown): string | undefined => {
+	if (typeof value === "string") return value;
+	if (typeof value === "number") return String(value);
+	return undefined;
+};
 
 const GLOBAL_KEYS_WARNING = `[hono-idempotency] WARNING: cacheKeyPrefix is not configured.
   Two users sending the same Idempotency-Key will replay each other's cached responses (cross-tenant data leak).
@@ -102,7 +112,7 @@ export function idempotency(options: IdempotencyOptions) {
 			return problemResponse(problem, extraHeaders);
 		};
 
-		const key = keyExtractor ? await keyExtractor(c) : c.req.header(headerName);
+		const key = keyExtractor ? toKey(await keyExtractor(c)) : c.req.header(headerName);
 
 		if (!key) {
 			if (required) {
@@ -131,7 +141,7 @@ export function idempotency(options: IdempotencyOptions) {
 		// Encode user-controlled components to prevent delimiter injection
 		const encodedKey = encodeKey(key);
 		const baseKey = `${c.req.method}:${c.req.path}:${encodedKey}`;
-		const storeKey = rawPrefix ? `${encodeURIComponent(rawPrefix)}:${baseKey}` : baseKey;
+		const storeKey = rawPrefix ? `${encodeKey(rawPrefix)}:${baseKey}` : baseKey;
 
 		const existing = await store.get(storeKey);
 
