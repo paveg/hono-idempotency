@@ -96,6 +96,11 @@ const _opts: IdempotencyOptions = {
 	methods: ["POST", "PATCH"],
 	maxKeyLength: 256,
 	maxBodySize: 1024 * 1024,
+	key: (c) => c.req.header("X-Request-Id"),
+};
+const _asyncKeyOpts: IdempotencyOptions = {
+	store: _mem,
+	key: async () => undefined,
 };
 const _middleware = idempotency(_opts);
 

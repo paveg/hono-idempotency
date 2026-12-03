@@ -30,6 +30,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 |--------|------|-------------|
 | `store` | `IdempotencyStore` | Required. Storage backend |
 | `headerName` | `string` | Header name (default: `Idempotency-Key`) |
+| `key` | `(c: Context) => string \| undefined \| Promise<string \| undefined>` | Custom key extractor; overrides `headerName` (e.g. webhook event IDs) |
 | `fingerprint` | `(c: Context) => string \| Promise<string>` | Custom fingerprint (default: SHA-256 of method+path+body) |
 | `required` | `boolean` | Require key on all requests (default: `false`) |
 | `methods` | `string[]` | HTTP methods to apply (default: `["POST", "PATCH"]`) |

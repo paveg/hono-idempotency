@@ -807,6 +807,22 @@ describe("idempotency middleware", () => {
 			expect(record?.status).toBe("completed");
 		});
 
+		it("prefix with a lone surrogate is encoded without throwing", async () => {
+			const store = memoryStore();
+			const app = new Hono();
+			app.use("/api/*", idempotency({ store, cacheKeyPrefix: () => "tenant\uD800" }));
+			app.post("/api/text", (c) => c.text("hello"));
+
+			const res = await app.request("/api/text", {
+				method: "POST",
+				headers: { "Idempotency-Key": "key-lone-prefix" },
+			});
+
+			expect(res.status).toBe(200);
+			const record = await store.get("tenant%uD800:POST:/api/text:key-lone-prefix");
+			expect(record?.status).toBe("completed");
+		});
+
 		it("no prefix → backwards compatible key format", async () => {
 			const store = memoryStore();
 			const { app } = createApp({ store });
