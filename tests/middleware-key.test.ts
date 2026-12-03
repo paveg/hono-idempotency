@@ -130,6 +130,18 @@ describe("key option", () => {
 		expect(calls()).toBe(1);
 	});
 
+	it("K11: keeps distinct lone-surrogate keys apart when bodies are identical", async () => {
+		const keys = ["evt_\uD800", "evt_\uFFFD", "evt_\uDC00"];
+		let i = 0;
+		const { app, calls } = createApp(() => keys[i++]);
+
+		for (const _ of keys) {
+			await post(app, { same: true });
+		}
+
+		expect(calls()).toBe(3);
+	});
+
 	it("K9: passes the function's key to onCacheHit and the idempotencyKey variable", async () => {
 		const hits: string[] = [];
 		const store = memoryStore();
