@@ -76,6 +76,9 @@ idempotency({
   // Header name (default: "Idempotency-Key")
   headerName: "Idempotency-Key",
 
+  // Custom key extractor. When set, headerName is ignored (default: unset)
+  key: (c) => c.req.header("X-Request-Id"),
+
   // Return 400 if header is missing (default: false)
   required: false,
 
@@ -87,8 +90,8 @@ idempotency({
 
   // Maximum request body size in bytes (no default — disabled when unset).
   // Pre-checked via Content-Length, then enforced against actual body bytes.
-  // Returns 413 BODY_TOO_LARGE when exceeded. Only applies when an
-  // Idempotency-Key header is present.
+  // Returns 413 BODY_TOO_LARGE when exceeded. Only applies when the
+  // request has a key.
   maxBodySize: 1024 * 1024,
 
   // Custom fingerprint function (default: SHA-256 of method + path + body)
@@ -109,6 +112,31 @@ idempotency({
   onCacheMiss: (key, c) => console.log("idempotency miss", { key }),
 });
 ```
+
+### key
+
+Take the idempotency key from somewhere other than a request header. Webhook senders such as Stripe retry deliveries without an `Idempotency-Key` header, but each delivery carries a stable event ID. Return that ID and a redelivered event replays the first response instead of running the handler again.
+
+```ts
+import { webhookVerify } from "hono-webhook-verify";
+import { stripe } from "hono-webhook-verify/providers/stripe";
+
+app.post(
+  "/webhooks/stripe",
+  webhookVerify({ provider: stripe({ secret: env.STRIPE_WEBHOOK_SECRET }) }),
+  idempotency({
+    store: kvStore({ namespace: env.IDEMPOTENCY_KV }),
+    cacheKeyPrefix: "stripe",
+    key: async (c) => (await c.req.json<{ id?: string }>()).id,
+  }),
+  (c) => {
+    // Runs once per event, even when Stripe redelivers it
+    return c.json({ received: true });
+  },
+);
+```
+
+When `key` is set, `headerName` is ignored. Return `undefined` or an empty string when the request has no key; `required`, `maxKeyLength` and the fingerprint check apply to the returned key as they do to a header.
 
 ### skipRequest
 

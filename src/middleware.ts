@@ -44,6 +44,7 @@ export function idempotency(options: IdempotencyOptions) {
 	const {
 		store,
 		headerName = "Idempotency-Key",
+		key: keyExtractor,
 		fingerprint: customFingerprint,
 		required = false,
 		methods = DEFAULT_METHODS,
@@ -88,7 +89,7 @@ export function idempotency(options: IdempotencyOptions) {
 			return problemResponse(problem, extraHeaders);
 		};
 
-		const key = c.req.header(headerName);
+		const key = keyExtractor ? await keyExtractor(c) : c.req.header(headerName);
 
 		if (!key) {
 			if (required) {

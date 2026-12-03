@@ -28,6 +28,15 @@ export interface IdempotencyRecord {
 export interface IdempotencyOptions {
 	store: IdempotencyStore;
 	headerName?: string;
+	/**
+	 * Custom key extractor. When set, the key is taken from this function and
+	 * `headerName` is ignored. Return `undefined` (or an empty string) when the
+	 * request has no key; `required` and `maxKeyLength` apply to the result.
+	 *
+	 * Use it for requests whose sender cannot set an Idempotency-Key header,
+	 * such as webhooks: `key: (c) => c.get("webhookId")`.
+	 */
+	key?: (c: Context) => string | undefined | Promise<string | undefined>;
 	fingerprint?: (c: Context) => string | Promise<string>;
 	required?: boolean;
 	methods?: string[];
@@ -35,8 +44,8 @@ export interface IdempotencyOptions {
 	/**
 	 * Maximum request body size in bytes. Pre-checked via Content-Length header,
 	 * then enforced against actual body byte length.
-	 * Only applies when an Idempotency-Key header is present.
-	 * Requests without the key bypass this check regardless of this setting.
+	 * Only applies when the request has a key (from the header or `key`).
+	 * Requests without a key bypass this check regardless of this setting.
 	 */
 	maxBodySize?: number;
 	/** Should be a lightweight, side-effect-free predicate. Avoid reading the request body. */
