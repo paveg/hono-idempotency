@@ -112,6 +112,24 @@ describe("key option", () => {
 		expect(calls()).toBe(1);
 	});
 
+	it("K10: handles a key with a lone surrogate without throwing", async () => {
+		const { app, calls } = createApp(async (c) => (await c.req.json<{ id: string }>()).id);
+		const body = '{"id":"evt_\\ud800"}';
+		const send = () =>
+			app.request("/hooks/event", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body,
+			});
+
+		const res1 = await send();
+		const res2 = await send();
+
+		expect(res1.status).toBe(200);
+		expect(res2.headers.get("Idempotency-Replayed")).toBe("true");
+		expect(calls()).toBe(1);
+	});
+
 	it("K9: passes the function's key to onCacheHit and the idempotencyKey variable", async () => {
 		const hits: string[] = [];
 		const store = memoryStore();

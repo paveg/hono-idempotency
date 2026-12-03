@@ -22,6 +22,9 @@ const DEFAULT_RETRY_AFTER = "1";
 const REPLAY_HEADER = "Idempotency-Replayed";
 const encoder = new TextEncoder();
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
+// Lone UTF-16 surrogates make encodeURIComponent throw. A header value cannot
+// carry one, but a key returned by the `key` option (e.g. from a JSON body) can.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 const GLOBAL_KEYS_WARNING = `[hono-idempotency] WARNING: cacheKeyPrefix is not configured.
   Two users sending the same Idempotency-Key will replay each other's cached responses (cross-tenant data leak).
@@ -116,7 +119,7 @@ export function idempotency(options: IdempotencyOptions) {
 		const rawPrefix =
 			typeof cacheKeyPrefix === "function" ? await cacheKeyPrefix(c) : cacheKeyPrefix;
 		// Encode user-controlled components to prevent delimiter injection
-		const encodedKey = encodeURIComponent(key);
+		const encodedKey = encodeURIComponent(key.replace(LONE_SURROGATE, "\uFFFD"));
 		const baseKey = `${c.req.method}:${c.req.path}:${encodedKey}`;
 		const storeKey = rawPrefix ? `${encodeURIComponent(rawPrefix)}:${baseKey}` : baseKey;
 
