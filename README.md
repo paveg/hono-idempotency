@@ -112,7 +112,7 @@ app.use(
 );
 ```
 
-Redis takes a [node-redis](https://github.com/redis/node-redis) client as is:
+Redis takes a client from node-redis, ioredis or `@upstash/redis` as is:
 
 ```ts
 import { idempotency } from "hono-idempotency";
@@ -124,8 +124,7 @@ const client = await createClient({ url: process.env.REDIS_URL }).connect();
 app.use("/api/*", idempotency({ store: redisStore({ client }) }));
 ```
 
-ioredis and `@upstash/redis` need a three-line adapter, shown in the
-[guide](docs/guide.md#redis) with the setup for every store, purging expired records, and
+The [guide](docs/guide.md#stores) has the setup for every store, purging expired records, and
 writing your own store.
 
 ## Options

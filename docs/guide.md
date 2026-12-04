@@ -47,8 +47,9 @@ const store = memoryStore({
 ### Redis
 
 `redisStore` locks with `SET NX EX`, the strongest guarantee of all the stores, and Redis expires
-records on its own. The client must accept `set(key, value, { NX, EX })`, as
-[node-redis](https://github.com/redis/node-redis) does:
+records on its own. Pass a client from [node-redis](https://github.com/redis/node-redis),
+[ioredis](https://github.com/redis/ioredis) (`Redis` or `Cluster`) or
+[@upstash/redis](https://github.com/upstash/redis-js) as is:
 
 ```ts
 import { redisStore } from "hono-idempotency/stores/redis";
@@ -58,46 +59,23 @@ const client = await createClient({ url: process.env.REDIS_URL }).connect();
 const store = redisStore({ client, ttl: 86400 }); // seconds; 24 hours is the default
 ```
 
-[ioredis](https://github.com/redis/ioredis) takes positional arguments, so wrap it:
-
 ```ts
 import Redis from "ioredis";
 import { redisStore } from "hono-idempotency/stores/redis";
 
-const redis = new Redis(process.env.REDIS_URL);
-
-const store = redisStore({
-	client: {
-		get: (key) => redis.get(key),
-		set: (key, value, { NX, EX = 86400 } = {}) =>
-			NX ? redis.set(key, value, "EX", EX, "NX") : redis.set(key, value, "EX", EX),
-		del: (...keys) => redis.del(...keys),
-	},
-});
+const store = redisStore({ client: new Redis(process.env.REDIS_URL) });
 ```
-
-[@upstash/redis](https://github.com/upstash/redis-js) (HTTP, works on the edge) takes lowercase
-options and parses JSON on read by default, so turn that off and wrap it:
 
 ```ts
 import { Redis } from "@upstash/redis";
 import { redisStore } from "hono-idempotency/stores/redis";
 
-const redis = new Redis({
-	url: process.env.UPSTASH_REDIS_REST_URL,
-	token: process.env.UPSTASH_REDIS_REST_TOKEN,
-	automaticDeserialization: false,
-});
-
-const store = redisStore({
-	client: {
-		get: (key) => redis.get<string>(key),
-		set: (key, value, { NX, EX = 86400 } = {}) =>
-			NX ? redis.set(key, value, { nx: true, ex: EX }) : redis.set(key, value, { ex: EX }),
-		del: (...keys) => redis.del(...keys),
-	},
-});
+// HTTP-based, so it also works on Cloudflare Workers and other edge runtimes
+const store = redisStore({ client: Redis.fromEnv() });
 ```
+
+The store tells ioredis apart by its `call()` method and sends `SET key value EX ttl NX` in each
+client's own format. Upstash's automatic JSON deserialization can stay on.
 
 ### Cloudflare D1
 
