@@ -1,5 +1,0 @@
----
-"hono-idempotency": patch
----
-
-No breaking changes. Fix `redisStore` with ioredis and `@upstash/redis`. It sent node-redis-style `{ NX, EX }` options to every client: ioredis rejected every lock with a Redis syntax error, and `@upstash/redis` ignored the options, so locks were plain `SET`s without `NX` or expiry and concurrent requests were not protected. With Upstash's default automatic deserialization, stored records were also never replayed. The store now sends `SET key value EX ttl NX` in each client's own format (ioredis is recognized by its `call()` method and driven through it) and accepts records that the client has already parsed, or returned as Buffers. A new `redisStore` overload takes ioredis `Redis` and `Cluster` and `@upstash/redis` clients without adapters. `RedisStoreOptions` and `RedisClientLike` are unchanged, so existing hand-written clients, including ones written inline, keep compiling. `IORedisClientLike`, `UpstashRedisClientLike`, `RedisStoreClient` and `RedisStoreClientOptions` are new type exports.
