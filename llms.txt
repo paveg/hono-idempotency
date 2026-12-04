@@ -12,7 +12,8 @@ Key design choices:
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/paveg/hono-idempotency/main/README.md): Full usage guide — install, options, store comparison table, error codes, RPC client integration
+- [README](https://raw.githubusercontent.com/paveg/hono-idempotency/main/README.md): Install, quick start, store table, options table, error codes, webhook deduplication, RPC typing
+- [Guide](https://raw.githubusercontent.com/paveg/hono-idempotency/main/docs/guide.md): Request flow, setup for every store (including ioredis / @upstash/redis adapters), purging, custom stores, every option with an example
 - [Public API surface](https://raw.githubusercontent.com/paveg/hono-idempotency/main/src/index.ts): Every exported symbol and type from `hono-idempotency`
 - [Middleware options & types](https://raw.githubusercontent.com/paveg/hono-idempotency/main/src/types.ts): `IdempotencyOptions`, `IdempotencyEnv`, `IdempotencyRecord`, `StoredResponse`
 - [Store interface](https://raw.githubusercontent.com/paveg/hono-idempotency/main/src/stores/types.ts): `IdempotencyStore` contract — implement `get / lock / complete / delete / purge` to add a custom backend
