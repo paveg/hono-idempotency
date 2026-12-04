@@ -19,30 +19,6 @@ declare module "cloudflare:workers" {
 	}
 }
 
-// Redis clients are not dependencies here. The adapters in docs/guide.md were checked
-// against redis 6, ioredis 5 and @upstash/redis 1 types; these stubs keep their shape.
-declare module "redis" {
-	export function createClient(options?: { url?: string }): {
-		connect(): Promise<import("hono-idempotency").RedisClientLike>;
-	};
-}
-declare module "ioredis" {
-	export default class Redis {
-		constructor(url?: string);
-		get(key: string): Promise<string | null>;
-		set(key: string, value: string, ...args: (string | number)[]): Promise<"OK" | null>;
-		del(...keys: string[]): Promise<number>;
-	}
-}
-declare module "@upstash/redis" {
-	export class Redis {
-		constructor(options: { url: string; token: string; automaticDeserialization?: boolean });
-		get<T>(key: string): Promise<T | null>;
-		set(key: string, value: string, options: { nx?: true; ex: number }): Promise<"OK" | null>;
-		del(...keys: string[]): Promise<number>;
-	}
-}
-
 // hono-webhook-verify is not a dependency here; this mirrors its public types.
 declare module "hono-webhook-verify" {
 	export type WebhookVerifyVariables = {

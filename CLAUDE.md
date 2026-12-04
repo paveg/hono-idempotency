@@ -49,7 +49,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 | Store | TTL | `purge()` | Notes |
 |-------|-----|-----------|-------|
 | `memoryStore` | In-process sweep on `lock()` + `get()` (ms) | Sweeps expired entries, returns count | `maxSize` FIFO eviction (skips processing) |
-| `redisStore` | Redis `EX` from `createdAt` (seconds) | No-op, returns 0 | Atomic `SET NX EX`; works with ioredis, node-redis, @upstash/redis |
+| `redisStore` | Redis `EX` from `createdAt` (seconds) | No-op, returns 0 | Atomic `SET NX EX`; takes ioredis (detected by `call()`, positional args), node-redis (`{ NX, EX }`) or @upstash/redis (`{ nx, ex }`, may return parsed objects) as is. tests/stores/redis-clients.test.ts runs the real clients against an in-process RESP/REST fake |
 | `kvStore` | KV `expirationTtl` from `createdAt` (seconds) | No-op, returns 0 | Best-effort race detection via `lockId` read-back |
 | `d1Store` | SQL `WHERE created_at < ?` filter (seconds) | `DELETE WHERE created_at < ?`, returns count | Table name regex-validated |
 | `durableObjectStore` | `createdAt` threshold + lazy-delete on `get()` (ms) | `list()` + filter + `delete()`, returns count | DO single-writer guarantees lock atomicity |
