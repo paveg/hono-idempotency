@@ -136,6 +136,8 @@ const _upstashClient: UpstashRedisClientLike = {
 		"OK",
 	del: async (..._keys: string[]) => 0,
 };
+// RedisClientLike.set() still resolves to string | null.
+const _setResult: Promise<string | null> = _redisClient.set("k", "v", { NX: true, EX: 1 });
 const _storeClients: RedisStoreClient[] = [_redisClient, _ioredisClient, _upstashClient];
 const _redisFromIo: IdempotencyStore = redisStore({ client: _ioredisClient });
 const _redisFromUpstash: IdempotencyStore = redisStore({ client: _upstashClient });
@@ -202,6 +204,7 @@ void _redisOpts;
 void _redis;
 void (null as unknown as _AppRedis);
 void _storeClients;
+void _setResult;
 void _redisFromIo;
 void _redisFromUpstash;
 void _kvNamespace;

@@ -6,7 +6,7 @@ const DEFAULT_TTL = 86400; // 24 hours in seconds
 /** node-redis: `set(key, value, { NX, EX })`. Also the shape of hand-written clients. */
 export interface RedisClientLike {
 	get(key: string): Promise<string | null>;
-	set(key: string, value: string, options?: { NX?: boolean; EX?: number }): Promise<unknown>;
+	set(key: string, value: string, options?: { NX?: boolean; EX?: number }): Promise<string | null>;
 	del(...keys: string[]): Promise<number>;
 }
 
