@@ -586,9 +586,9 @@ describe("idempotency middleware", () => {
 		expect(res.headers.get("Retry-After")).toBe("1");
 	});
 
-	// Non-Error throw bypasses Hono's compose error handling,
-	// causing next() to reject and triggering our catch block
-	it("catch block deletes key when handler throws non-Error value", async () => {
+	// On Hono 4 a non-Error throw bypasses compose's error handling, so next() rejects and our
+	// catch block deletes the key. Hono 5 converts it to a 500, which the non-2xx branch handles.
+	it("deletes key when handler throws non-Error value", async () => {
 		const store = memoryStore();
 		const app = new Hono();
 		app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true }));
@@ -599,15 +599,19 @@ describe("idempotency middleware", () => {
 		const key = "key-non-error";
 		const storeKey = `POST:/api/throw-string:${key}`;
 
-		// Hono re-throws non-Error values all the way up
-		await expect(
-			app.request("/api/throw-string", {
+		// Hono 4 re-throws non-Error values all the way up; Hono 5 turns them into a 500 response.
+		const outcome = await app
+			.request("/api/throw-string", {
 				method: "POST",
 				headers: { "Idempotency-Key": key },
-			}),
-		).rejects.toBe("non-error value");
+			})
+			.then(
+				(res) => res.status,
+				(thrown: unknown) => thrown,
+			);
+		expect(["non-error value", 500]).toContain(outcome);
 
-		// Catch block should have deleted the key before re-throwing
+		// Either way the key must be deleted so the client can retry
 		const record = await store.get(storeKey);
 		expect(record).toBeUndefined();
 	});
