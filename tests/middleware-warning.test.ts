@@ -57,4 +57,12 @@ describe("idempotency() factory-time warning", () => {
 		idempotency({ store: memoryStore(), methods: ["post"] });
 		expect(warnSpy).toHaveBeenCalledTimes(1);
 	});
+
+	it("warns for each mutating verb on its own, and for a mix with safe verbs", () => {
+		for (const methods of [["PUT"], ["DELETE"], ["PATCH"], ["GET", "POST"]]) {
+			warnSpy.mockClear();
+			idempotency({ store: memoryStore(), methods });
+			expect(warnSpy, methods.join(",")).toHaveBeenCalledTimes(1);
+		}
+	});
 });

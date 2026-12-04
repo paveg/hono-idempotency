@@ -55,3 +55,22 @@ describe("problemResponse", () => {
 		vi.restoreAllMocks();
 	});
 });
+
+describe("mutation-testing gaps", () => {
+	it("keeps status 599 and 200, the ends of the allowed range", () => {
+		expect(problemResponse({ ...IdempotencyErrors.conflict(), status: 599 }).status).toBe(599);
+		expect(problemResponse({ ...IdempotencyErrors.conflict(), status: 200 }).status).toBe(200);
+	});
+
+	it("falls back to a minimal problem body when serialization fails", async () => {
+		const problem = { ...IdempotencyErrors.conflict(), extra: 1n } as never;
+		const res = problemResponse(problem);
+		expect(await res.text()).toBe('{"title":"Internal Server Error","status":500}');
+	});
+
+	it("uses the documented error type URIs", () => {
+		expect(IdempotencyErrors.missingKey().type).toBe(
+			"https://hono-idempotency.dev/errors/missing-key",
+		);
+	});
+});

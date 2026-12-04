@@ -359,4 +359,32 @@ describe("memoryStore", () => {
 		vi.advanceTimersByTime(2000);
 		expect(await store.get("key-1")).toBeUndefined();
 	});
+
+	it("sweeps at exactly sweepInterval since the last sweep", async () => {
+		const store = memoryStore({ ttl: 1000, sweepInterval: 5000 });
+		await store.lock("a", makeRecord("a"));
+		vi.advanceTimersByTime(5000);
+		await store.lock("b", makeRecord("b"));
+		expect(store.size).toBe(1);
+	});
+
+	it("get() drops an expired record from the map", async () => {
+		const store = memoryStore({ ttl: 1000 });
+		await store.lock("a", makeRecord("a"));
+		vi.advanceTimersByTime(1000);
+		expect(await store.get("a")).toBeUndefined();
+		expect(store.size).toBe(0);
+	});
+
+	it("maxSize eviction keeps evicting until the store fits", async () => {
+		const store = memoryStore({ maxSize: 1 });
+		await store.lock("a", makeRecord("a"));
+		await store.lock("b", makeRecord("b"));
+		expect(store.size).toBe(2); // both processing, nothing to evict
+		await store.complete("a", makeResponse());
+		await store.complete("b", makeResponse());
+		await store.lock("c", makeRecord("c"));
+		expect(store.size).toBe(1);
+		expect(await store.get("c")).toBeDefined();
+	});
 });

@@ -12,6 +12,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 - `pnpm lint:fix` — Auto-fix lint issues
 - `pnpm format` — Format code
 - `pnpm typecheck` — Type check (tsc --noEmit)
+- `pnpm mutation` — Stryker mutation testing (vitest runner + TS checker); CI breaks below 95%
 - `pnpm release` — Build + changeset publish
 
 ## Architecture

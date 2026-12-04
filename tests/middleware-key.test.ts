@@ -130,6 +130,16 @@ describe("key option", () => {
 		expect(calls()).toBe(1);
 	});
 
+	it("K10b: handles a lone high surrogate followed by an ordinary character", async () => {
+		const keys = ["evt_\uD800x", "evt_\uD800y"];
+		let i = 0;
+		const { app, calls } = createApp(() => keys[i++]);
+		const res1 = await post(app, { same: true });
+		const res2 = await post(app, { same: true });
+		expect([res1.status, res2.status]).toEqual([200, 200]);
+		expect(calls()).toBe(2);
+	});
+
 	it("K11: keeps distinct lone-surrogate keys apart when bodies are identical", async () => {
 		const keys = ["evt_\uD800", "evt_\uFFFD", "evt_\uDC00"];
 		let i = 0;
