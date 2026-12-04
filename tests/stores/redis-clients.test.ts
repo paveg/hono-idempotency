@@ -6,7 +6,7 @@ import IORedis from "ioredis";
 import { createClient } from "redis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { idempotency } from "../../src/index.js";
-import { type RedisClientLike, redisStore } from "../../src/stores/redis.js";
+import { type RedisStoreClient, redisStore } from "../../src/stores/redis.js";
 import { makeRecord, makeResponse } from "../helpers.js";
 
 /**
@@ -145,7 +145,7 @@ beforeEach(() => {
 
 type ClientCase = {
 	name: string;
-	connect: () => Promise<{ client: RedisClientLike; close: () => Promise<unknown> }>;
+	connect: () => Promise<{ client: RedisStoreClient; close: () => Promise<unknown> }>;
 };
 
 const clients: ClientCase[] = [
@@ -190,7 +190,7 @@ const clients: ClientCase[] = [
 ];
 
 describe.each(clients)("redisStore with $name", ({ connect }) => {
-	let client: RedisClientLike;
+	let client: RedisStoreClient;
 	let close: () => Promise<unknown>;
 
 	beforeAll(async () => {

@@ -12,7 +12,13 @@ export type {
 	DurableObjectStoreOptions,
 } from "./stores/durable-objects.js";
 export type { MemoryStore, MemoryStoreOptions } from "./stores/memory.js";
-export type { RedisClientLike, RedisStoreOptions } from "./stores/redis.js";
+export type {
+	IORedisClientLike,
+	RedisClientLike,
+	RedisStoreClient,
+	RedisStoreOptions,
+	UpstashRedisClientLike,
+} from "./stores/redis.js";
 export type { IdempotencyStore } from "./stores/types.js";
 export type {
 	IdempotencyEnv,

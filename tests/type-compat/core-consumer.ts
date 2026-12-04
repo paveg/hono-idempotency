@@ -11,14 +11,17 @@ import type {
 	IdempotencyOptions,
 	IdempotencyRecord,
 	IdempotencyStore,
+	IORedisClientLike,
 	KVNamespaceLike,
 	KVStoreOptions,
 	MemoryStore,
 	MemoryStoreOptions,
 	ProblemDetail,
 	RedisClientLike,
+	RedisStoreClient,
 	RedisStoreOptions,
 	StoredResponse,
+	UpstashRedisClientLike,
 } from "../../dist/index.js";
 import {
 	clampHttpStatus,
@@ -117,6 +120,26 @@ const _redisClient: RedisClientLike = {
 const _redisOpts: RedisStoreOptions = { client: _redisClient, ttl: 86400 };
 const _redis: IdempotencyStore = redisStore(_redisOpts);
 
+// RedisClientLike stays an interface, so existing extensions keep compiling.
+interface _AppRedis extends RedisClientLike {
+	ping(): Promise<string>;
+}
+const _ioredisClient: IORedisClientLike = {
+	get: async (_key: string) => null,
+	set: async (_key: string, _value: string, ..._args: (string | number)[]) => "OK",
+	del: async (..._keys: string[]) => 0,
+	call: async (_command: string, ..._args: (string | number)[]) => null,
+};
+const _upstashClient: UpstashRedisClientLike = {
+	get: async (_key: string) => null,
+	set: async (_key: string, _value: string, _opts: { nx: true; ex: number } | { ex: number }) =>
+		"OK",
+	del: async (..._keys: string[]) => 0,
+};
+const _storeClients: RedisStoreClient[] = [_redisClient, _ioredisClient, _upstashClient];
+const _redisFromIo: IdempotencyStore = redisStore({ client: _ioredisClient });
+const _redisFromUpstash: IdempotencyStore = redisStore({ client: _upstashClient });
+
 // --- kvStore ---
 
 const _kvNamespace: KVNamespaceLike = {
@@ -177,6 +200,10 @@ void _storeRef;
 void _redisClient;
 void _redisOpts;
 void _redis;
+void (null as unknown as _AppRedis);
+void _storeClients;
+void _redisFromIo;
+void _redisFromUpstash;
 void _kvNamespace;
 void _kvOpts;
 void _kv;

@@ -3,8 +3,8 @@ import type { IdempotencyStore } from "./types.js";
 
 const DEFAULT_TTL = 86400; // 24 hours in seconds
 
-/** node-redis: `set(key, value, { NX, EX })`. */
-export interface NodeRedisClientLike {
+/** node-redis: `set(key, value, { NX, EX })`. Also the shape of hand-written clients. */
+export interface RedisClientLike {
 	get(key: string): Promise<string | null>;
 	set(key: string, value: string, options?: { NX?: boolean; EX?: number }): Promise<unknown>;
 	del(...keys: string[]): Promise<number>;
@@ -35,12 +35,12 @@ export interface UpstashRedisClientLike {
 }
 
 /** A client from ioredis, node-redis or @upstash/redis, passed as is. */
-export type RedisClientLike = NodeRedisClientLike | IORedisClientLike | UpstashRedisClientLike;
+export type RedisStoreClient = RedisClientLike | IORedisClientLike | UpstashRedisClientLike;
 
 type SetWithTtl = (key: string, value: string, ttl: number, nx: boolean) => Promise<boolean>;
 
 /** Builds the one SET call the store needs (`SET key value EX ttl [NX]`) for the given client. */
-function setWithTtl(client: RedisClientLike): SetWithTtl {
+function setWithTtl(client: RedisStoreClient): SetWithTtl {
 	if ("call" in client) {
 		const io = client as IORedisClientLike;
 		return async (key, value, ttl, nx) =>
@@ -72,7 +72,7 @@ function parseRecord(raw: unknown): IdempotencyRecord | undefined {
 
 export interface RedisStoreOptions {
 	/** Redis client instance (ioredis, node-redis, or @upstash/redis). */
-	client: RedisClientLike;
+	client: RedisStoreClient;
 	/** TTL in seconds (default: 86400 = 24h). Passed as Redis EX option. */
 	ttl?: number;
 }
