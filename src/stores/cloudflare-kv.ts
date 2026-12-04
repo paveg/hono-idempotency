@@ -27,11 +27,13 @@ export function kvStore(options: KVStoreOptions): IdempotencyStore {
 
 	// KV parses `type: "json"` internally and throws on corrupt data — treat as absent
 	const safeGetJson = async (key: string): Promise<unknown> => {
+		let value: unknown;
 		try {
-			return await kv.get(key, { type: "json" });
+			value = await kv.get(key, { type: "json" });
 		} catch {
-			return null;
+			// Corrupt JSON: leave value undefined, which callers treat as absent.
 		}
+		return value;
 	};
 
 	return {

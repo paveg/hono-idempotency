@@ -10,11 +10,13 @@ function createMockStorage() {
 	const data = new Map<string, unknown>();
 	return {
 		data,
+		// Real storage serializes values, so a read never aliases what was written.
 		async get<T>(key: string): Promise<T | undefined> {
-			return data.get(key) as T | undefined;
+			const value = data.get(key);
+			return (value === undefined ? undefined : structuredClone(value)) as T | undefined;
 		},
 		async put<T>(key: string, value: T): Promise<void> {
-			data.set(key, value);
+			data.set(key, structuredClone(value));
 		},
 		async delete(key: string): Promise<boolean> {
 			return data.delete(key);

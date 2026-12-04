@@ -329,4 +329,30 @@ describe("d1Store", () => {
 		expect(() => d1Store({ database: db as never, tableName: "_private" })).not.toThrow();
 		expect(() => d1Store({ database: db as never, tableName: "Keys123" })).not.toThrow();
 	});
+
+	it("creates the table once, with the configured name", async () => {
+		const db = createMockD1();
+		const sqls: string[] = [];
+		const spied = { ...db, prepare: (sql: string) => (sqls.push(sql), db.prepare(sql)) };
+		const store = d1Store({ database: spied as never, tableName: "idem_keys" });
+		await store.get("a");
+		await store.lock("a", makeRecord("a"));
+		await store.get("a");
+		const creates = sqls.filter((s) => s.startsWith("CREATE TABLE"));
+		expect(creates).toHaveLength(1);
+		expect(creates[0]).toMatch(/^CREATE TABLE IF NOT EXISTS idem_keys \(\s+key TEXT PRIMARY KEY,/);
+	});
+
+	it("rejects table names that only end in a valid identifier", () => {
+		expect(() => d1Store({ database: createMockD1() as never, tableName: "1abc" })).toThrow();
+		expect(() => d1Store({ database: createMockD1() as never, tableName: "x;drop" })).toThrow();
+	});
+
+	it("returns no response for a record without one", async () => {
+		const store = d1Store({ database: createMockD1() as never });
+		await store.lock("a", makeRecord("a"));
+		const record = await store.get("a");
+		expect(record).toBeDefined();
+		expect(record?.response).toBeUndefined();
+	});
 });

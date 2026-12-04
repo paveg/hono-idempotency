@@ -24,11 +24,13 @@ export function redisStore(options: RedisStoreOptions): IdempotencyStore {
 		async get(key) {
 			const raw = await client.get(key);
 			if (!raw) return undefined;
+			let record: IdempotencyRecord | undefined;
 			try {
-				return JSON.parse(raw) as IdempotencyRecord;
+				record = JSON.parse(raw) as IdempotencyRecord;
 			} catch {
-				return undefined;
+				// Corrupt JSON: treat as absent.
 			}
+			return record;
 		},
 
 		async lock(key, record) {

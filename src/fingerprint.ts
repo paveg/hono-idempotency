@@ -22,8 +22,8 @@ export function timingSafeEqual(a: string, b: string): boolean {
 	const aBytes = encoder.encode(a);
 	const bBytes = encoder.encode(b);
 	let diff = 0;
-	for (let i = 0; i < aBytes.length; i++) {
-		diff |= aBytes[i] ^ bBytes[i];
+	for (const [i, byte] of aBytes.entries()) {
+		diff |= byte ^ bBytes[i];
 	}
 	return diff === 0;
 }

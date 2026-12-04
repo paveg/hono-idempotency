@@ -66,7 +66,8 @@ export function durableObjectStore(options: DurableObjectStoreOptions): Idempote
 			let count = 0;
 			for (const [key, value] of entries) {
 				const record = value as IdempotencyRecord;
-				if (record.createdAt !== undefined && isExpired(record)) {
+				// A record without createdAt gives NaN here, which never counts as expired.
+				if (isExpired(record)) {
 					await storage.delete(key);
 					count++;
 				}
