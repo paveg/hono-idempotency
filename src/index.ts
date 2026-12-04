@@ -16,6 +16,7 @@ export type {
 	IORedisClientLike,
 	RedisClientLike,
 	RedisStoreClient,
+	RedisStoreClientOptions,
 	RedisStoreOptions,
 	UpstashRedisClientLike,
 } from "./stores/redis.js";

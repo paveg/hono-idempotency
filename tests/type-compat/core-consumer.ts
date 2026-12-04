@@ -19,6 +19,7 @@ import type {
 	ProblemDetail,
 	RedisClientLike,
 	RedisStoreClient,
+	RedisStoreClientOptions,
 	RedisStoreOptions,
 	StoredResponse,
 	UpstashRedisClientLike,
@@ -126,7 +127,6 @@ interface _AppRedis extends RedisClientLike {
 }
 const _ioredisClient: IORedisClientLike = {
 	get: async (_key: string) => null,
-	set: async (_key: string, _value: string, ..._args: (string | number)[]) => "OK",
 	del: async (..._keys: string[]) => 0,
 	call: async (_command: string, ..._args: (string | number)[]) => null,
 };
@@ -139,8 +139,19 @@ const _upstashClient: UpstashRedisClientLike = {
 // RedisClientLike.set() still resolves to string | null.
 const _setResult: Promise<string | null> = _redisClient.set("k", "v", { NX: true, EX: 1 });
 const _storeClients: RedisStoreClient[] = [_redisClient, _ioredisClient, _upstashClient];
-const _redisFromIo: IdempotencyStore = redisStore({ client: _ioredisClient });
+const _ioOpts: RedisStoreClientOptions = { client: _ioredisClient, ttl: 60 };
+const _redisFromIo: IdempotencyStore = redisStore(_ioOpts);
 const _redisFromUpstash: IdempotencyStore = redisStore({ client: _upstashClient });
+// A client written inline still gets its parameter types from RedisClientLike.
+const _redisInline: IdempotencyStore = redisStore({
+	client: {
+		get: async (key) => key,
+		set: async (_key, _value, { NX, EX = 86400 } = {}) => (NX && EX > 0 ? "OK" : null),
+		del: async (...keys) => keys.length,
+	},
+});
+// Code that reads options.client back still sees RedisClientLike.
+const _clientBack: RedisClientLike = _redisOpts.client;
 
 // --- kvStore ---
 
@@ -206,7 +217,10 @@ void (null as unknown as _AppRedis);
 void _storeClients;
 void _setResult;
 void _redisFromIo;
+void _ioOpts;
 void _redisFromUpstash;
+void _redisInline;
+void _clientBack;
 void _kvNamespace;
 void _kvOpts;
 void _kv;

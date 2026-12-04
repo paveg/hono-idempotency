@@ -3,7 +3,7 @@ import { type AddressInfo, createServer as createTcpServer, type Server } from "
 import { Redis as UpstashRedis } from "@upstash/redis";
 import { Hono } from "hono";
 import IORedis from "ioredis";
-import { createClient } from "redis";
+import { createClient, RESP_TYPES } from "redis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { idempotency } from "../../src/index.js";
 import { type RedisStoreClient, redisStore } from "../../src/stores/redis.js";
@@ -162,10 +162,42 @@ const clients: ClientCase[] = [
 		},
 	},
 	{
+		// A wrapper that forwards ioredis but overrides set() with the adapter older docs showed.
+		// The store must still send SET NX EX: ioredis is driven through call(), not set().
+		name: "ioredis behind a Proxy that overrides set()",
+		connect: async () => {
+			const redis = new IORedis({
+				port: respPort,
+				host: "127.0.0.1",
+				enableReadyCheck: false,
+				maxRetriesPerRequest: 0,
+			});
+			const client = new Proxy(redis, {
+				get(target, prop) {
+					if (prop === "set")
+						return (key: string, value: string, { NX = false, EX = 86400 } = {}) =>
+							NX ? target.set(key, value, "EX", EX, "NX") : target.set(key, value, "EX", EX);
+					const member = Reflect.get(target, prop);
+					return typeof member === "function" ? member.bind(target) : member;
+				},
+			});
+			return { client, close: () => redis.quit() };
+		},
+	},
+	{
 		name: "node-redis",
 		connect: async () => {
 			const client = await createClient({ url: `redis://127.0.0.1:${respPort}` }).connect();
 			return { client, close: () => client.destroy() };
+		},
+	},
+	{
+		name: "node-redis with Buffer replies",
+		connect: async () => {
+			const client = await createClient({ url: `redis://127.0.0.1:${respPort}` })
+				.withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer })
+				.connect();
+			return { client: client as unknown as RedisStoreClient, close: () => client.destroy() };
 		},
 	},
 	{

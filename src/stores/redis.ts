@@ -10,11 +10,12 @@ export interface RedisClientLike {
 	del(...keys: string[]): Promise<number>;
 }
 
-/** ioredis (Redis or Cluster): positional `set(key, value, "EX", ttl, "NX")`. */
+/**
+ * ioredis (Redis or Cluster). The store sends `SET key value EX ttl [NX]` through `call()`, so a
+ * wrapper that forwards ioredis but overrides `set()` still gets an atomic lock.
+ */
 export interface IORedisClientLike {
 	get(key: string): Promise<string | null>;
-	set(key: string, value: string, ex: "EX", seconds: number): Promise<unknown>;
-	set(key: string, value: string, ex: "EX", seconds: number, nx: "NX"): Promise<unknown>;
 	del(...keys: string[]): Promise<number>;
 	/** ioredis's generic command method; its presence tells ioredis apart from the others. */
 	call(command: string, ...args: (string | number)[]): Promise<unknown>;
@@ -44,7 +45,9 @@ function setWithTtl(client: RedisStoreClient): SetWithTtl {
 	if ("call" in client) {
 		const io = client as IORedisClientLike;
 		return async (key, value, ttl, nx) =>
-			(await (nx ? io.set(key, value, "EX", ttl, "NX") : io.set(key, value, "EX", ttl))) === "OK";
+			(await (nx
+				? io.call("SET", key, value, "EX", ttl, "NX")
+				: io.call("SET", key, value, "EX", ttl))) === "OK";
 	}
 	// node-redis reads NX/EX and @upstash/redis reads nx/ex; each ignores the other's keys.
 	const set = client.set as (key: string, value: string, options: object) => Promise<unknown>;
@@ -57,10 +60,16 @@ function setWithTtl(client: RedisStoreClient): SetWithTtl {
 		)) === "OK";
 }
 
-/** Parses a stored record: a JSON string, or an object when the client already parsed it. */
+const decoder = new TextDecoder();
+
+/**
+ * Parses a stored record: a JSON string, a Buffer (node-redis with a Buffer type mapping), or an
+ * object when the client already parsed it (@upstash/redis).
+ */
 function parseRecord(raw: unknown): IdempotencyRecord | undefined {
 	if (raw === null) return undefined;
-	if (typeof raw === "object") return raw as IdempotencyRecord;
+	if (raw instanceof Uint8Array) raw = decoder.decode(raw);
+	else if (typeof raw === "object") return raw as IdempotencyRecord;
 	let record: IdempotencyRecord | undefined;
 	try {
 		record = JSON.parse(String(raw)) as IdempotencyRecord;
@@ -71,13 +80,21 @@ function parseRecord(raw: unknown): IdempotencyRecord | undefined {
 }
 
 export interface RedisStoreOptions {
-	/** Redis client instance (ioredis, node-redis, or @upstash/redis). */
-	client: RedisStoreClient;
+	/** A node-redis client, or a hand-written one. See the `redisStore` overloads for the others. */
+	client: RedisClientLike;
 	/** TTL in seconds (default: 86400 = 24h). Passed as Redis EX option. */
 	ttl?: number;
 }
 
-export function redisStore(options: RedisStoreOptions): IdempotencyStore {
+/** Options that take any supported client: ioredis, node-redis or @upstash/redis. */
+export type RedisStoreClientOptions = Omit<RedisStoreOptions, "client"> & {
+	client: RedisStoreClient;
+};
+
+// Two overloads: RedisStoreOptions first, so a client written inline keeps its parameter types.
+export function redisStore(options: RedisStoreOptions): IdempotencyStore;
+export function redisStore(options: RedisStoreClientOptions): IdempotencyStore;
+export function redisStore(options: RedisStoreClientOptions): IdempotencyStore {
 	const { client, ttl = DEFAULT_TTL } = options;
 	const set = setWithTtl(client);
 
