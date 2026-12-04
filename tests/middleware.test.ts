@@ -1,7 +1,16 @@
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
+import { every } from "hono/combine";
 import { describe, expect, it } from "vitest";
 import { idempotency } from "../src/middleware.js";
 import { memoryStore } from "../src/stores/memory.js";
+
+// hono's exports map hides package.json, so read the installed copy directly.
+const honoMajor = Number(
+	JSON.parse(
+		readFileSync(new URL("../node_modules/hono/package.json", import.meta.url), "utf8"),
+	).version.split(".")[0],
+);
 
 function createApp(options: Parameters<typeof idempotency>[0] = {}) {
 	const store = options.store ?? memoryStore();
@@ -236,8 +245,9 @@ describe("idempotency middleware", () => {
 			throw new Error("boom");
 		});
 
-		// Use Hono's onError to return 500 but still test our middleware logic
-		app.onError((err, c) => c.json({ error: err.message }, 500));
+		// Return the 500 without touching the context: Hono 4 calls onError(err, c), Hono 5 calls it
+		// as a handler (c, next), so a signature-specific body would pass for the wrong reason.
+		app.onError(() => new Response("handled", { status: 500 }));
 
 		const key = "key-error";
 		const storeKey = `POST:/api/error:${key}`;
@@ -599,7 +609,6 @@ describe("idempotency middleware", () => {
 		const key = "key-non-error";
 		const storeKey = `POST:/api/throw-string:${key}`;
 
-		// Hono 4 re-throws non-Error values all the way up; Hono 5 turns them into a 500 response.
 		const outcome = await app
 			.request("/api/throw-string", {
 				method: "POST",
@@ -609,10 +618,38 @@ describe("idempotency middleware", () => {
 				(res) => res.status,
 				(thrown: unknown) => thrown,
 			);
-		expect(["non-error value", 500]).toContain(outcome);
+		// Hono 4 re-throws non-Error values all the way up; Hono 5 turns them into a 500 response.
+		expect(outcome).toBe(honoMajor >= 5 ? 500 : "non-error value");
 
 		// Either way the key must be deleted so the client can retry
 		const record = await store.get(storeKey);
+		expect(record).toBeUndefined();
+	});
+
+	// Reaches the catch block on every Hono major: compose() inside every() re-throws whatever
+	// happens after next(), so idempotency's await next() rejects with the original value.
+	it("deletes key and re-throws when a downstream step throws after the handler", async () => {
+		const store = memoryStore();
+		const app = new Hono();
+		app.use(
+			"/api/*",
+			every(idempotency({ store, dangerouslyAllowGlobalKeys: true }), async (_c, next) => {
+				await next();
+				throw "after handler";
+			}),
+		);
+		app.post("/api/ok", (c) => c.text("ok"));
+
+		const key = "key-after";
+		const thrown = await app
+			.request("/api/ok", { method: "POST", headers: { "Idempotency-Key": key } })
+			.then(
+				(res) => res.status,
+				(err: unknown) => err,
+			);
+		expect(thrown).toBe(honoMajor >= 5 ? 500 : "after handler");
+
+		const record = await store.get(`POST:/api/ok:${key}`);
 		expect(record).toBeUndefined();
 	});
 
