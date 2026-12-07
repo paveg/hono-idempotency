@@ -1,5 +1,11 @@
 # hono-idempotency
 
+## 0.10.1
+
+### Patch Changes
+
+- [#219](https://github.com/paveg/hono-idempotency/pull/219) [`9bf1289`](https://github.com/paveg/hono-idempotency/commit/9bf128967c06aa1f294cf108f53c90d7a1fdca75) Thanks [@paveg](https://github.com/paveg)! - No breaking changes. Fix `redisStore` with ioredis and `@upstash/redis`. It sent node-redis-style `{ NX, EX }` options to every client: ioredis rejected every lock with a Redis syntax error, and `@upstash/redis` ignored the options, so locks were plain `SET`s without `NX` or expiry and concurrent requests were not protected. With Upstash's default automatic deserialization, stored records were also never replayed. The store now sends `SET key value EX ttl NX` in each client's own format (ioredis is recognized by its `call()` method and driven through it) and accepts records that the client has already parsed, or returned as Buffers. A new `redisStore` overload takes ioredis `Redis` and `Cluster` and `@upstash/redis` clients without adapters. `RedisStoreOptions` and `RedisClientLike` are unchanged, so existing hand-written clients, including ones written inline, keep compiling. `IORedisClientLike`, `UpstashRedisClientLike`, `RedisStoreClient` and `RedisStoreClientOptions` are new type exports.
+
 ## 0.10.0
 
 ### Minor Changes
