@@ -4,5 +4,4 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 docs/superpowers/
-reports/
-.stryker-tmp/
+.mutator/

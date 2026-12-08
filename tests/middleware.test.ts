@@ -4,6 +4,7 @@ import { every } from "hono/combine";
 import { describe, expect, it } from "vitest";
 import { idempotency } from "../src/middleware.js";
 import { memoryStore } from "../src/stores/memory.js";
+import type { IdempotencyStore } from "../src/stores/types.js";
 
 // hono's exports map hides package.json, so read the installed copy directly.
 const honoMajor = Number(
@@ -740,6 +741,20 @@ describe("idempotency middleware", () => {
 			});
 
 			expect(callCount).toBe(2);
+		});
+
+		it("applies idempotency when an async skipRequest resolves false", async () => {
+			const { app } = createApp({
+				skipRequest: async () => false,
+			});
+			const key = "key-async-no-skip";
+
+			await app.request("/api/text", { method: "POST", headers: { "Idempotency-Key": key } });
+			const res2 = await app.request("/api/text", {
+				method: "POST",
+				headers: { "Idempotency-Key": key },
+			});
+			expect(res2.headers.get("Idempotency-Replayed")).toBe("true");
 		});
 	});
 
@@ -1656,6 +1671,81 @@ describe("idempotency middleware", () => {
 		});
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe("hello");
+	});
+
+	// A store whose delete() resolves on a later macrotask, so a delete the middleware does not
+	// await is still pending when the response returns.
+	const slowDeleteStore = () => {
+		const inner = memoryStore();
+		const deleted: string[] = [];
+		const store: IdempotencyStore = {
+			...inner,
+			delete: async (key) => {
+				await new Promise((r) => setTimeout(r, 5));
+				await inner.delete(key);
+				deleted.push(key);
+			},
+		};
+		return { store, deleted };
+	};
+
+	describe("waits for store.delete before going on", () => {
+		const key = "key-slow-delete";
+
+		it("deletes a corrupt record before locking again", async () => {
+			const { store, deleted } = slowDeleteStore();
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, fingerprint: () => "fp" }),
+			);
+			app.post("/api/text", (c) => c.text("hello"));
+			const storeKey = `POST:/api/text:${key}`;
+			await store.lock(storeKey, {
+				key,
+				fingerprint: "fp",
+				status: "completed",
+				createdAt: Date.now(),
+			});
+
+			const res = await app.request("/api/text", {
+				method: "POST",
+				headers: { "Idempotency-Key": key },
+			});
+			expect(res.status).toBe(200);
+			expect(deleted).toEqual([storeKey]);
+		});
+
+		it("deletes the key before re-throwing what next() threw", async () => {
+			const { store, deleted } = slowDeleteStore();
+			const app = new Hono();
+			// every() re-throws what happens after next(), so idempotency's catch block runs.
+			app.use(
+				"/api/*",
+				every(idempotency({ store, dangerouslyAllowGlobalKeys: true }), async (_c, next) => {
+					await next();
+					throw "after handler";
+				}),
+			);
+			app.post("/api/ok", (c) => c.text("ok"));
+
+			await app
+				.request("/api/ok", { method: "POST", headers: { "Idempotency-Key": key } })
+				.catch(() => undefined);
+			expect(deleted).toEqual([`POST:/api/ok:${key}`]);
+		});
+
+		it("deletes the key before returning a non-2xx response", async () => {
+			const { store, deleted } = slowDeleteStore();
+			const { app } = createApp({ store });
+
+			const res = await app.request("/api/server-error", {
+				method: "POST",
+				headers: { "Idempotency-Key": key },
+			});
+			expect(res.status).toBe(500);
+			expect(deleted).toEqual([`POST:/api/server-error:${key}`]);
+		});
 	});
 
 	// Edge case: special characters in idempotency key

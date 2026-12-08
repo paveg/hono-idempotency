@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { durableObjectStore } from "../../src/stores/durable-objects.js";
-import { makeRecord, makeResponse } from "../helpers.js";
+import { makeRecord, makeResponse, slowClient } from "../helpers.js";
 
 /**
  * Mock DurableObjectStorage backed by a Map.
@@ -221,5 +221,48 @@ describe("durableObjectStore", () => {
 		};
 
 		await expect(store.complete("key-1", makeResponse())).resolves.toBeUndefined();
+	});
+});
+
+describe("durableObjectStore waits for each write", () => {
+	const setup = (ttl?: number) => {
+		const log: string[] = [];
+		const storage = createMockStorage();
+		const store = durableObjectStore({ storage: slowClient(storage, log) as never, ttl });
+		return { log, storage, store };
+	};
+
+	it("get() returns after deleting an expired record", async () => {
+		const { log, storage, store } = setup(0);
+		storage.data.set("a", makeRecord("a"));
+		await store.get("a");
+		expect(log).toEqual(["get", "delete"]);
+	});
+
+	it("lock() returns after the put finished", async () => {
+		const { log, store } = setup();
+		await store.lock("a", makeRecord("a"));
+		expect(log).toEqual(["get", "put"]);
+	});
+
+	it("complete() returns after the put finished", async () => {
+		const { log, storage, store } = setup();
+		storage.data.set("a", makeRecord("a"));
+		await store.complete("a", makeResponse());
+		expect(log).toEqual(["get", "put"]);
+	});
+
+	it("delete() returns after the delete finished", async () => {
+		const { log, store } = setup();
+		await store.delete("a");
+		expect(log).toEqual(["delete"]);
+	});
+
+	it("purge() returns after every delete finished", async () => {
+		const { log, storage, store } = setup(0);
+		storage.data.set("a", makeRecord("a"));
+		storage.data.set("b", makeRecord("b"));
+		await store.purge();
+		expect(log).toEqual(["list", "delete", "delete"]);
 	});
 });

@@ -21,7 +21,7 @@ pnpm install
 | `pnpm lint:fix` | Auto-fix lint issues |
 | `pnpm format` | Format code |
 | `pnpm typecheck` | Type check (tsc --noEmit) |
-| `pnpm mutation` | Run Stryker mutation testing (CI breaks below 95%) |
+| `pnpm mutation` | Run mutation testing with mutator (Node 24+; CI breaks below 95%) |
 
 ## Workflow
 

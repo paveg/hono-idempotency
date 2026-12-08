@@ -74,3 +74,46 @@ describe("mutation-testing gaps", () => {
 		);
 	});
 });
+
+describe("IdempotencyErrors", () => {
+	const base = "https://hono-idempotency.dev/errors";
+
+	it("builds each documented problem body", () => {
+		expect(IdempotencyErrors.missingKey()).toEqual({
+			type: `${base}/missing-key`,
+			title: "Idempotency-Key header is required",
+			status: 400,
+			detail: "This endpoint requires an Idempotency-Key header",
+			code: "MISSING_KEY",
+		});
+		expect(IdempotencyErrors.keyTooLong(256)).toEqual({
+			type: `${base}/key-too-long`,
+			title: "Idempotency-Key is too long",
+			status: 400,
+			detail: "Idempotency-Key must be at most 256 characters",
+			code: "KEY_TOO_LONG",
+		});
+		expect(IdempotencyErrors.bodyTooLarge(1024)).toEqual({
+			type: `${base}/body-too-large`,
+			title: "Request body is too large",
+			status: 413,
+			detail: "Request body must be at most 1024 bytes",
+			code: "BODY_TOO_LARGE",
+		});
+		expect(IdempotencyErrors.fingerprintMismatch()).toEqual({
+			type: `${base}/fingerprint-mismatch`,
+			title: "Idempotency-Key is already used with a different request",
+			status: 422,
+			detail:
+				"A request with the same idempotency key but different parameters was already processed",
+			code: "FINGERPRINT_MISMATCH",
+		});
+		expect(IdempotencyErrors.conflict()).toEqual({
+			type: `${base}/conflict`,
+			title: "A request is outstanding for this idempotency key",
+			status: 409,
+			detail: "A request with the same idempotency key is currently being processed",
+			code: "CONFLICT",
+		});
+	});
+});

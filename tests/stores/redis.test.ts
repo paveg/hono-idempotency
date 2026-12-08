@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { redisStore } from "../../src/stores/redis.js";
-import { makeRecord, makeResponse } from "../helpers.js";
+import { makeRecord, makeResponse, slowClient } from "../helpers.js";
 
 /**
  * Mock Redis client backed by a Map with TTL support.
@@ -314,5 +314,23 @@ describe("redisStore", () => {
 
 		// Remaining TTL should be 3600 - 600 = 3000, not 3600
 		expect(capturedOpts?.EX).toBe(3000);
+	});
+});
+
+describe("redisStore waits for each write", () => {
+	it("complete() returns after the SET finished", async () => {
+		const log: string[] = [];
+		const store = redisStore({ client: slowClient(createMockRedis(), log) as never });
+		await store.lock("a", makeRecord("a"));
+		log.length = 0;
+		await store.complete("a", makeResponse());
+		expect(log).toEqual(["get", "set"]);
+	});
+
+	it("delete() returns after the DEL finished", async () => {
+		const log: string[] = [];
+		const store = redisStore({ client: slowClient(createMockRedis(), log) as never });
+		await store.delete("a");
+		expect(log).toEqual(["del"]);
 	});
 });

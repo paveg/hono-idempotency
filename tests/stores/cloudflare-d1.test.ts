@@ -356,3 +356,55 @@ describe("d1Store", () => {
 		expect(record?.response).toBeUndefined();
 	});
 });
+
+describe("d1Store waits for each statement", () => {
+	// Statements finish on a later macrotask, so one the store does not await is still running
+	// when the store's method returns.
+	const slowD1 = () => {
+		const db = createMockD1();
+		const log: string[] = [];
+		const slow =
+			<T>(verb: string, fn: () => Promise<T>) =>
+			async (): Promise<T> => {
+				log.push(`start ${verb}`);
+				await new Promise((r) => setTimeout(r, 1));
+				const result = await fn();
+				log.push(`end ${verb}`);
+				return result;
+			};
+		const prepare = (sql: string) => {
+			const verb = sql.split(" ")[0];
+			const wrap = (stmt: ReturnType<D1DatabaseMock["prepare"]>) => ({
+				run: slow(verb, () => stmt.run()),
+				first: slow(verb, () => stmt.first()),
+			});
+			const stmt = db.prepare(sql);
+			return { ...wrap(stmt), bind: (...params: unknown[]) => wrap(stmt.bind(...params)) };
+		};
+		return { database: { prepare } as never, log };
+	};
+
+	const calls: Record<string, (store: ReturnType<typeof d1Store>) => Promise<unknown>> = {
+		get: (s) => s.get("a"),
+		lock: (s) => s.lock("a", makeRecord("a")),
+		complete: (s) => s.complete("a", makeResponse()),
+		delete: (s) => s.delete("a"),
+		purge: (s) => s.purge(),
+	};
+	const verbs: Record<string, string> = {
+		get: "SELECT",
+		lock: "INSERT",
+		complete: "UPDATE",
+		delete: "DELETE",
+		purge: "DELETE",
+	};
+
+	for (const [method, call] of Object.entries(calls)) {
+		it(`${method}() creates the table, then runs its statement, before returning`, async () => {
+			const { database, log } = slowD1();
+			await call(d1Store({ database }));
+			const verb = verbs[method];
+			expect(log).toEqual(["start CREATE", "end CREATE", `start ${verb}`, `end ${verb}`]);
+		});
+	}
+});
