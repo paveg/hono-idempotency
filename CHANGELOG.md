@@ -1,5 +1,11 @@
 # hono-idempotency
 
+## 0.10.2
+
+### Patch Changes
+
+- [#222](https://github.com/paveg/hono-idempotency/pull/222) [`b725de3`](https://github.com/paveg/hono-idempotency/commit/b725de39dfd093ef250c85b57fad502f6a2b11dc) Thanks [@paveg](https://github.com/paveg)! - No breaking changes. Hono 5.0.0 is supported: the existing peer range `hono >=4.13.7` already admits it, and CI now tests against `hono@^5` instead of the 5.0.0 release candidate.
+
 ## 0.10.1
 
 ### Patch Changes
