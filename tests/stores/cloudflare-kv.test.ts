@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kvStore } from "../../src/stores/cloudflare-kv.js";
-import { makeRecord, makeResponse } from "../helpers.js";
+import { makeRecord, makeResponse, slowClient } from "../helpers.js";
 
 /**
  * Minimal KVNamespace mock that stores data in a Map.
@@ -315,5 +315,23 @@ describe("kvStore", () => {
 
 		await expect(store.complete("key-1", makeResponse())).resolves.toBeUndefined();
 		expect(kv.data.get("key-1")).toBe("{corrupt");
+	});
+});
+
+describe("kvStore waits for each write", () => {
+	it("complete() returns after the put finished", async () => {
+		const log: string[] = [];
+		const store = kvStore({ namespace: slowClient(createMockKV(), log) as never });
+		await store.lock("a", makeRecord("a"));
+		log.length = 0;
+		await store.complete("a", makeResponse());
+		expect(log).toEqual(["get", "put"]);
+	});
+
+	it("delete() returns after the delete finished", async () => {
+		const log: string[] = [];
+		const store = kvStore({ namespace: slowClient(createMockKV(), log) as never });
+		await store.delete("a");
+		expect(log).toEqual(["delete"]);
 	});
 });

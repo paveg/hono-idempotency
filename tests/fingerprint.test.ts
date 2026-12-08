@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { generateFingerprint, timingSafeEqual } from "../src/fingerprint.js";
 
@@ -24,6 +25,13 @@ describe("generateFingerprint", () => {
 		const a = await generateFingerprint("POST", "/api/orders", '{"item":"A"}');
 		const b = await generateFingerprint("POST", "/api/items", '{"item":"A"}');
 		expect(a).not.toBe(b);
+	});
+
+	it("is the SHA-256 hex digest of method:path:body", async () => {
+		// Several bytes of this digest are below 0x10, so each byte must keep its leading zero.
+		const data = 'POST:/api/orders:{"item":"A"}';
+		const expected = createHash("sha256").update(data).digest("hex");
+		expect(await generateFingerprint("POST", "/api/orders", '{"item":"A"}')).toBe(expected);
 	});
 
 	it("handles empty body", async () => {
