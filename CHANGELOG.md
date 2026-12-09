@@ -1,5 +1,11 @@
 # hono-idempotency
 
+## 0.10.3
+
+### Patch Changes
+
+- [#225](https://github.com/paveg/hono-idempotency/pull/225) [`f5741c3`](https://github.com/paveg/hono-idempotency/commit/f5741c3aa99efbcbb2784ffdd6e4946320a33369) Thanks [@paveg](https://github.com/paveg)! - No breaking changes. The package no longer ships `.js.map` / `.cjs.map` source maps, matching hono-problem-details. The install shrinks from 202.3 kB to 87.9 kB unpacked, 39.6 kB to 24.2 kB packed. The JavaScript that apps bundle is byte-for-byte the same apart from the removed `//# sourceMappingURL` comments.
+
 ## 0.10.2
 
 ### Patch Changes
