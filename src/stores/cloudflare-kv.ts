@@ -38,7 +38,9 @@ export function kvStore(options: KVStoreOptions): IdempotencyStore {
 
 	return {
 		async get(key) {
-			const raw = (await safeGetJson(key)) as (IdempotencyRecord & { lockId?: string }) | null;
+			const raw = (await safeGetJson(key)) as
+				| (IdempotencyRecord & { lockId?: string })
+				| null;
 			if (!raw) return undefined;
 			// Strip internal lockId before returning to consumers
 			const { lockId: _, ...record } = raw;
@@ -61,12 +63,16 @@ export function kvStore(options: KVStoreOptions): IdempotencyStore {
 			await kv.put(key, serialized, { expirationTtl: ttl });
 
 			// Read-back verification using lockId (not fingerprint) for reliable race detection
-			const stored = (await safeGetJson(key)) as (IdempotencyRecord & { lockId?: string }) | null;
+			const stored = (await safeGetJson(key)) as
+				| (IdempotencyRecord & { lockId?: string })
+				| null;
 			return stored?.lockId === lockId;
 		},
 
 		async complete(key, response) {
-			const raw = (await safeGetJson(key)) as (IdempotencyRecord & { lockId?: string }) | null;
+			const raw = (await safeGetJson(key)) as
+				| (IdempotencyRecord & { lockId?: string })
+				| null;
 			if (!raw) return;
 			const { lockId: _, ...record } = raw;
 			record.status = RECORD_STATUS_COMPLETED;

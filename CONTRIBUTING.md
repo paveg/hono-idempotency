@@ -17,7 +17,7 @@ pnpm install
 | `pnpm test` | Run tests (vitest) |
 | `pnpm test:watch` | Run tests in watch mode |
 | `pnpm build` | Build ESM + CJS (tsup) |
-| `pnpm lint` | Check linting (Biome) |
+| `pnpm lint` | Lint (oxlint) and check formatting (oxfmt) |
 | `pnpm lint:fix` | Auto-fix lint issues |
 | `pnpm format` | Format code |
 | `pnpm typecheck` | Type check (tsc --noEmit) |
@@ -28,12 +28,12 @@ pnpm install
 1. Fork the repository and create a branch from `main`.
 2. Write tests first, then implement your changes (TDD).
 3. Run `pnpm test` and `pnpm typecheck` to verify.
-4. Run `pnpm lint` — a pre-commit hook runs Biome automatically.
+4. Run `pnpm lint` — a pre-commit hook runs oxlint and oxfmt automatically.
 5. Open a pull request against `main`.
 
 ## Code Style
 
-- **Formatter/Linter**: Biome (tabs, double quotes, semicolons, 100-char line width)
+- **Formatter/Linter**: oxfmt + oxlint (tabs, double quotes, semicolons, 100-char line width)
 - **Tests**: vitest with 100% coverage target (v8 provider)
 - **Comments**: English only; write "why", not "what"
 

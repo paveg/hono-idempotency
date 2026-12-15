@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { IdempotencyErrors, problemResponse } from "../src/errors.js";
 
 describe("problemResponse", () => {
@@ -104,8 +105,7 @@ describe("IdempotencyErrors", () => {
 			type: `${base}/fingerprint-mismatch`,
 			title: "Idempotency-Key is already used with a different request",
 			status: 422,
-			detail:
-				"A request with the same idempotency key but different parameters was already processed",
+			detail: "A request with the same idempotency key but different parameters was already processed",
 			code: "FINGERPRINT_MISMATCH",
 		});
 		expect(IdempotencyErrors.conflict()).toEqual({

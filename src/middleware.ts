@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+
 import { getHonoProblemDetails } from "./compat.js";
 import {
 	clampHttpStatus,
@@ -33,7 +34,9 @@ const encodeKey = (key: string): string =>
 	key
 		.split(LONE_SURROGATE)
 		.map((part, i) =>
-			i % 2 === 1 ? `%u${part.charCodeAt(0).toString(16).toUpperCase()}` : encodeURIComponent(part),
+			i % 2 === 1
+				? `%u${part.charCodeAt(0).toString(16).toUpperCase()}`
+				: encodeURIComponent(part),
 		)
 		.join("");
 
@@ -89,7 +92,10 @@ export function idempotency(options: IdempotencyOptions) {
 			return next();
 		}
 
-		const errorResponse = async (problem: ProblemDetail, extraHeaders?: Record<string, string>) => {
+		const errorResponse = async (
+			problem: ProblemDetail,
+			extraHeaders?: Record<string, string>,
+		) => {
 			if (onError) return onError(problem, c);
 			const pd = await getHonoProblemDetails();
 			if (pd) {

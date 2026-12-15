@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { idempotency } from "../src/middleware.js";
 import { memoryStore } from "../src/stores/memory.js";
 import type { IdempotencyStore, StoredResponse } from "../src/types.js";
@@ -54,7 +55,10 @@ describe("maxBodySize", () => {
 	const app = (maxBodySize: number) => {
 		const spy = spyStore();
 		const a = new Hono();
-		a.use("/api", idempotency({ store: spy.store, dangerouslyAllowGlobalKeys: true, maxBodySize }));
+		a.use(
+			"/api",
+			idempotency({ store: spy.store, dangerouslyAllowGlobalKeys: true, maxBodySize }),
+		);
 		a.post("/api", (c) => c.text("ok"));
 		return { app: a, ...spy };
 	};

@@ -96,7 +96,15 @@ export function d1Store(options: D1StoreOptions): IdempotencyStore {
 					SELECT ?, ?, ?, ?, ?
 					WHERE NOT EXISTS (SELECT 1 FROM ${tableName} WHERE key = ? AND created_at >= ?)`,
 				)
-				.bind(key, record.fingerprint, record.status, null, record.createdAt, key, ttlThreshold())
+				.bind(
+					key,
+					record.fingerprint,
+					record.status,
+					null,
+					record.createdAt,
+					key,
+					ttlThreshold(),
+				)
 				.run();
 			return result.meta.changes > 0;
 		},

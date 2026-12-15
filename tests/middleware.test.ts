@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+
 import { Hono } from "hono";
 import { every } from "hono/combine";
 import { describe, expect, it } from "vitest";
+
 import { idempotency } from "../src/middleware.js";
 import { memoryStore } from "../src/stores/memory.js";
 import type { IdempotencyStore } from "../src/stores/types.js";
@@ -933,7 +935,10 @@ describe("idempotency middleware", () => {
 					required: true,
 					maxKeyLength: 10,
 					onError: (error) => {
-						errors.push({ code: (error as { code: string }).code, status: error.status });
+						errors.push({
+							code: (error as { code: string }).code,
+							status: error.status,
+						});
 						return new Response(null, { status: error.status });
 					},
 				}),
@@ -1033,7 +1038,9 @@ describe("idempotency middleware", () => {
 				headers: { "Idempotency-Key": "x".repeat(300) },
 			});
 			expect(res2.status).toBe(400);
-			expect(res2.headers.get("Content-Type")).toBe("application/problem+json; charset=utf-8");
+			expect(res2.headers.get("Content-Type")).toBe(
+				"application/problem+json; charset=utf-8",
+			);
 			const body2 = await res2.json();
 			expect(body2.code).toBe("KEY_TOO_LONG");
 		});
@@ -1390,7 +1397,11 @@ describe("idempotency middleware", () => {
 			const app = new Hono();
 			app.use(
 				"/api/*",
-				idempotency({ store, dangerouslyAllowGlobalKeys: true, headerName: "X-Request-Id" }),
+				idempotency({
+					store,
+					dangerouslyAllowGlobalKeys: true,
+					headerName: "X-Request-Id",
+				}),
 			);
 			app.post("/api/counter", (c) => {
 				callCount++;
@@ -1509,7 +1520,10 @@ describe("idempotency middleware", () => {
 		it("custom methods: ['PUT'] applies idempotency to PUT only", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, methods: ["PUT"] }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, methods: ["PUT"] }),
+			);
 			app.put("/api/resource", (c) => c.json({ updated: true }));
 			app.post("/api/resource", (c) => c.json({ created: true }));
 
@@ -1533,7 +1547,11 @@ describe("idempotency middleware", () => {
 			const app2 = new Hono();
 			app2.use(
 				"/api/*",
-				idempotency({ store: memoryStore(), dangerouslyAllowGlobalKeys: true, methods: ["PUT"] }),
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					methods: ["PUT"],
+				}),
 			);
 			app2.post("/api/resource", (c) => {
 				postCount++;
@@ -1722,10 +1740,13 @@ describe("idempotency middleware", () => {
 			// every() re-throws what happens after next(), so idempotency's catch block runs.
 			app.use(
 				"/api/*",
-				every(idempotency({ store, dangerouslyAllowGlobalKeys: true }), async (_c, next) => {
-					await next();
-					throw "after handler";
-				}),
+				every(
+					idempotency({ store, dangerouslyAllowGlobalKeys: true }),
+					async (_c, next) => {
+						await next();
+						throw "after handler";
+					},
+				),
 			);
 			app.post("/api/ok", (c) => c.text("ok"));
 
@@ -1793,7 +1814,10 @@ describe("idempotency middleware", () => {
 		it("rejects request when Content-Length exceeds maxBodySize", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1812,7 +1836,10 @@ describe("idempotency middleware", () => {
 		it("allows request when Content-Length is within maxBodySize", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1842,7 +1869,10 @@ describe("idempotency middleware", () => {
 		it("rejects large body even when Content-Length header is missing", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1858,7 +1888,10 @@ describe("idempotency middleware", () => {
 		it("allows small body when Content-Length header is missing", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1872,7 +1905,10 @@ describe("idempotency middleware", () => {
 		it("maxBodySize: 0 with empty body passes (0 is NOT > 0)", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 0 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 0 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1888,7 +1924,10 @@ describe("idempotency middleware", () => {
 		it("maxBodySize: 0 rejects any non-empty body", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 0 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 0 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1907,7 +1946,10 @@ describe("idempotency middleware", () => {
 		it("rejects request when Content-Length is negative", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 100 }),
+			);
 			app.post("/api/text", (c) => c.text("ok"));
 
 			const res = await app.request("/api/text", {
@@ -1925,7 +1967,10 @@ describe("idempotency middleware", () => {
 		it("rejects oversized body on second request with existing completed record", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 50 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 50 }),
+			);
 			app.post("/api/data", (c) => c.text("ok"));
 
 			// First request succeeds with small body
@@ -1957,7 +2002,10 @@ describe("idempotency middleware", () => {
 		it("replays response on second request when body stays within maxBodySize", async () => {
 			const store = memoryStore();
 			const app = new Hono();
-			app.use("/api/*", idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 50 }));
+			app.use(
+				"/api/*",
+				idempotency({ store, dangerouslyAllowGlobalKeys: true, maxBodySize: 50 }),
+			);
 			app.post("/api/data", (c) => c.text("ok"));
 
 			const headers = {

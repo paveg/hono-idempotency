@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { d1Store } from "../../src/stores/cloudflare-d1.js";
 import { makeRecord, makeResponse } from "../helpers.js";
 
@@ -28,7 +29,10 @@ function createMockD1(): D1DatabaseMock {
 					const existing = rows.get(key);
 					if (existing) {
 						// Check TTL: if expired (created_at < threshold), allow overwrite
-						if (ttlThreshold !== undefined && (existing.created_at as number) < ttlThreshold) {
+						if (
+							ttlThreshold !== undefined &&
+							(existing.created_at as number) < ttlThreshold
+						) {
 							rows.delete(key);
 						} else {
 							return { success: true, meta: { changes: 0 } };
@@ -270,9 +274,9 @@ describe("d1Store", () => {
 	// tableName validation
 	it("throws on invalid table name", () => {
 		const db = createMockD1();
-		expect(() => d1Store({ database: db as never, tableName: "keys; DROP TABLE users--" })).toThrow(
-			/invalid table name/i,
-		);
+		expect(() =>
+			d1Store({ database: db as never, tableName: "keys; DROP TABLE users--" }),
+		).toThrow(/invalid table name/i);
 	});
 
 	it("get() returns record with response: undefined on corrupt JSON in response column", async () => {
@@ -346,7 +350,9 @@ describe("d1Store", () => {
 		await store.get("a");
 		const creates = sqls.filter((s) => s.startsWith("CREATE TABLE"));
 		expect(creates).toHaveLength(1);
-		expect(creates[0]).toMatch(/^CREATE TABLE IF NOT EXISTS idem_keys \(\s+key TEXT PRIMARY KEY,/);
+		expect(creates[0]).toMatch(
+			/^CREATE TABLE IF NOT EXISTS idem_keys \(\s+key TEXT PRIMARY KEY,/,
+		);
 	});
 
 	it("rejects table names that only end in a valid identifier", () => {

@@ -1,10 +1,12 @@
 import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, createServer as createTcpServer, type Server } from "node:net";
+
 import { Redis as UpstashRedis } from "@upstash/redis";
 import { Hono } from "hono";
 import IORedis from "ioredis";
 import { createClient, RESP_TYPES } from "redis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
 import { idempotency } from "../../src/index.js";
 import { type RedisStoreClient, redisStore } from "../../src/stores/redis.js";
 import { makeRecord, makeResponse } from "../helpers.js";
@@ -70,7 +72,8 @@ const parseResp = (buffer: string): { commands: string[][]; rest: string } => {
 			const lenEnd = buffer.indexOf("\r\n", pos);
 			if (lenEnd === -1) return { commands, rest: buffer.slice(start) };
 			const len = Number(buffer.slice(pos + 1, lenEnd));
-			if (buffer.length < lenEnd + 2 + len + 2) return { commands, rest: buffer.slice(start) };
+			if (buffer.length < lenEnd + 2 + len + 2)
+				return { commands, rest: buffer.slice(start) };
 			args.push(buffer.slice(lenEnd + 2, lenEnd + 2 + len));
 			pos = lenEnd + 2 + len + 2;
 		}
@@ -176,7 +179,9 @@ const clients: ClientCase[] = [
 				get(target, prop) {
 					if (prop === "set")
 						return (key: string, value: string, { NX = false, EX = 86400 } = {}) =>
-							NX ? target.set(key, value, "EX", EX, "NX") : target.set(key, value, "EX", EX);
+							NX
+								? target.set(key, value, "EX", EX, "NX")
+								: target.set(key, value, "EX", EX);
 					const member = Reflect.get(target, prop);
 					return typeof member === "function" ? member.bind(target) : member;
 				},
@@ -269,13 +274,20 @@ describe.each(clients)("redisStore with $name", ({ connect }) => {
 	it("RC5: the middleware replays the first response for a retried key", async () => {
 		let runs = 0;
 		const app = new Hono();
-		app.use("*", idempotency({ store: redisStore({ client }), dangerouslyAllowGlobalKeys: true }));
+		app.use(
+			"*",
+			idempotency({ store: redisStore({ client }), dangerouslyAllowGlobalKeys: true }),
+		);
 		app.post("/pay", (c) => {
 			runs++;
 			return c.json({ run: runs }, 201);
 		});
 		const send = () =>
-			app.request("/pay", { method: "POST", body: "{}", headers: { "Idempotency-Key": "a" } });
+			app.request("/pay", {
+				method: "POST",
+				body: "{}",
+				headers: { "Idempotency-Key": "a" },
+			});
 
 		const first = await send();
 		const second = await send();
