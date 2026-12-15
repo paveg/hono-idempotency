@@ -333,7 +333,13 @@ describe("d1Store", () => {
 	it("creates the table once, with the configured name", async () => {
 		const db = createMockD1();
 		const sqls: string[] = [];
-		const spied = { ...db, prepare: (sql: string) => (sqls.push(sql), db.prepare(sql)) };
+		const spied = {
+			...db,
+			prepare: (sql: string) => {
+				sqls.push(sql);
+				return db.prepare(sql);
+			},
+		};
 		const store = d1Store({ database: spied as never, tableName: "idem_keys" });
 		await store.get("a");
 		await store.lock("a", makeRecord("a"));
