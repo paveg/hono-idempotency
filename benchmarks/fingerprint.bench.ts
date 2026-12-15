@@ -1,4 +1,5 @@
 import { bench, describe } from "vitest";
+
 import { generateFingerprint } from "../src/fingerprint.js";
 
 describe("generateFingerprint", () => {

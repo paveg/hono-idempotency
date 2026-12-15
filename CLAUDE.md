@@ -8,7 +8,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 
 - `pnpm test` — Run tests (vitest, 194 tests across 9 files)
 - `pnpm build` — Build ESM + CJS (tsup)
-- `pnpm lint` — Check linting (biome)
+- `pnpm lint` — oxlint + oxfmt check (.oxlintrc.json, .oxfmtrc.json)
 - `pnpm lint:fix` — Auto-fix lint issues
 - `pnpm format` — Format code
 - `pnpm typecheck` — Type check (tsc --noEmit)
@@ -57,8 +57,8 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 ## Conventions
 
 - Package manager: pnpm (not npm)
-- Formatter/linter: Biome (tabs, double quotes, semicolons always, line width 100)
-- Pre-commit hook: lefthook runs `biome check` on staged files
+- Formatter/linter: oxfmt (tabs, double quotes, semicolons, line width 100, sorted imports) + oxlint (--deny-warnings)
+- Pre-commit hook: lefthook runs oxlint and `oxfmt --check` on staged files
 - Tests: vitest with v8 coverage (100% coverage target)
 - TDD: write tests first, then implementation
 - Error responses: RFC 9457 `application/problem+json` with `code` field

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+
 import { idempotency } from "../src/middleware.js";
 import { memoryStore } from "../src/stores/memory.js";
 import type { IdempotencyOptions } from "../src/types.js";

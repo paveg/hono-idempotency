@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
+
 import { generateFingerprint, timingSafeEqual } from "../src/fingerprint.js";
 
 describe("generateFingerprint", () => {

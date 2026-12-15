@@ -79,8 +79,7 @@ export const IdempotencyErrors = {
 			type: `${BASE_URL}/fingerprint-mismatch`,
 			title: "Idempotency-Key is already used with a different request",
 			status: 422,
-			detail:
-				"A request with the same idempotency key but different parameters was already processed",
+			detail: "A request with the same idempotency key but different parameters was already processed",
 			code: "FINGERPRINT_MISMATCH",
 		};
 	},
