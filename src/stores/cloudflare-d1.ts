@@ -92,9 +92,13 @@ export function d1Store(options: D1StoreOptions): IdempotencyStore {
 			await ensureTable();
 			const result = await db
 				.prepare(
-					`INSERT OR IGNORE INTO ${tableName} (key, fingerprint, status, response, created_at)
-					SELECT ?, ?, ?, ?, ?
-					WHERE NOT EXISTS (SELECT 1 FROM ${tableName} WHERE key = ? AND created_at >= ?)`,
+					// An expired row that purge() has not removed yet is taken over in place.
+					`INSERT INTO ${tableName} (key, fingerprint, status, response, created_at)
+					VALUES (?, ?, ?, ?, ?)
+					ON CONFLICT(key) DO UPDATE SET fingerprint = excluded.fingerprint,
+						status = excluded.status, response = excluded.response,
+						created_at = excluded.created_at
+					WHERE ${tableName}.created_at < ?`,
 				)
 				.bind(
 					key,
@@ -102,7 +106,6 @@ export function d1Store(options: D1StoreOptions): IdempotencyStore {
 					record.status,
 					null,
 					record.createdAt,
-					key,
 					ttlThreshold(),
 				)
 				.run();

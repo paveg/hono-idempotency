@@ -133,8 +133,10 @@ export function idempotency(options: IdempotencyOptions) {
 		throw new Error("idempotency: maxBodySize must be a non-negative number");
 	}
 
+	const upperMethods = methods.map((m) => m.toUpperCase());
+
 	return createMiddleware<IdempotencyEnv>(async (c, next) => {
-		if (!methods.includes(c.req.method)) {
+		if (!upperMethods.includes(c.req.method)) {
 			return next();
 		}
 
@@ -203,6 +205,15 @@ export function idempotency(options: IdempotencyOptions) {
 			return bodyTooLarge();
 		}
 
+		const fingerprintOf = async (ctx: Context): Promise<string> =>
+			customFingerprint
+				? customFingerprint(ctx)
+				: generateFingerprint(
+						ctx.req.method,
+						ctx.req.path + new URL(ctx.req.url).search,
+						await ctx.req.arrayBuffer(),
+					);
+
 		const rawPrefix =
 			typeof cacheKeyPrefix === "function" ? await cacheKeyPrefix(c) : cacheKeyPrefix;
 		// Encode user-controlled components to prevent delimiter injection
@@ -219,11 +230,7 @@ export function idempotency(options: IdempotencyOptions) {
 				});
 			}
 
-			const body = await c.req.text();
-
-			const fp = customFingerprint
-				? await customFingerprint(c)
-				: await generateFingerprint(c.req.method, c.req.path, body);
+			const fp = await fingerprintOf(c);
 
 			if (!timingSafeEqual(existing.fingerprint, fp)) {
 				return errorResponse(IdempotencyErrors.fingerprintMismatch());
@@ -238,11 +245,7 @@ export function idempotency(options: IdempotencyOptions) {
 			await store.delete(storeKey);
 		}
 
-		const body = await c.req.text();
-
-		const fp = customFingerprint
-			? await customFingerprint(c)
-			: await generateFingerprint(c.req.method, c.req.path, body);
+		const fp = await fingerprintOf(c);
 
 		const record = {
 			key,
@@ -275,7 +278,13 @@ export function idempotency(options: IdempotencyOptions) {
 			return;
 		}
 
-		const resBody = await res.text();
+		let resBytes: ArrayBuffer;
+		try {
+			resBytes = await res.arrayBuffer();
+		} catch (err) {
+			await store.delete(storeKey);
+			throw err;
+		}
 		const resHeaders: Record<string, string> = {};
 		res.headers.forEach((v, k) => {
 			if (!EXCLUDED_STORE_HEADERS.has(k.toLowerCase())) {
@@ -283,16 +292,14 @@ export function idempotency(options: IdempotencyOptions) {
 			}
 		});
 
-		const storedResponse: StoredResponse = {
+		await store.complete(storeKey, {
 			status: res.status,
 			headers: resHeaders,
-			body: resBody,
-		};
-
-		await store.complete(storeKey, storedResponse);
+			...encodeBody(resBytes),
+		});
 
 		// Rebuild response since we consumed body
-		c.res = new Response(resBody, {
+		c.res = new Response(resBytes, {
 			status: res.status,
 			headers: res.headers,
 		});
@@ -313,11 +320,30 @@ async function safeHook<C>(
 	}
 }
 
+// Keeps a leading BOM; throws on bytes that are not UTF-8.
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// Text stays readable in the store; anything that is not UTF-8 is kept as base64.
+function encodeBody(bytes: ArrayBuffer): Pick<StoredResponse, "body" | "bodyEncoding"> {
+	try {
+		return { body: strictDecoder.decode(bytes) };
+	} catch {
+		let binary = "";
+		for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+		return { body: btoa(binary), bodyEncoding: "base64" };
+	}
+}
+
+function fromBase64(base64: string): Uint8Array<ArrayBuffer> {
+	return Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+}
+
 function replayResponse(stored: StoredResponse) {
 	const headers = new Headers(stored.headers);
 	headers.set(REPLAY_HEADER, "true");
 
-	return new Response(stored.body, {
+	const body = stored.bodyEncoding === "base64" ? fromBase64(stored.body) : stored.body;
+	return new Response(body, {
 		status: clampHttpStatus(stored.status),
 		headers,
 	});

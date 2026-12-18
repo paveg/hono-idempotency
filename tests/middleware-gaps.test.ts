@@ -23,7 +23,7 @@ const spyStore = () => {
 	return { store, completed, gets: () => gets };
 };
 
-const post = (app: Hono, body: string, headers: Record<string, string> = {}) =>
+const post = (app: Hono, body: BodyInit, headers: Record<string, string> = {}) =>
 	app.request("/api", { method: "POST", headers: { "Idempotency-Key": "k", ...headers }, body });
 
 describe("stored responses", () => {
@@ -48,6 +48,80 @@ describe("stored responses", () => {
 		for (const h of ["set-cookie", "content-length", "transfer-encoding"]) {
 			expect(completed[0].headers, h).not.toHaveProperty(h);
 		}
+	});
+});
+
+describe("request and response bytes", () => {
+	const app = (handler: Parameters<Hono["post"]>[1]) => {
+		const a = new Hono();
+		a.use("/api", idempotency({ store: memoryStore(), dangerouslyAllowGlobalKeys: true }));
+		a.post("/api", handler);
+		return a;
+	};
+
+	it("MG6: a reused key with a different query string is a fingerprint mismatch", async () => {
+		const a = app((c) => c.json({ amount: c.req.query("amount") }));
+		const init = { method: "POST", headers: { "Idempotency-Key": "k" } };
+		expect((await a.request("/api?amount=5", init)).status).toBe(200);
+		const res = await a.request("/api?amount=5000", init);
+		expect(res.status).toBe(422);
+	});
+
+	it("MG7: binary request bodies keep their bytes and fingerprint distinctly", async () => {
+		const a = app(async (c) => c.json({ first: new Uint8Array(await c.req.arrayBuffer())[0] }));
+		const first = await post(a, new Uint8Array([0xff, 0x01]));
+		expect(await first.json()).toEqual({ first: 0xff });
+		const second = await post(a, new Uint8Array([0xfe, 0x01]));
+		expect(second.status).toBe(422);
+	});
+
+	it("MG8: binary responses are returned and replayed byte for byte", async () => {
+		const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]);
+		const a = app(() => new Response(png, { headers: { "content-type": "image/png" } }));
+		const first = new Uint8Array(await (await post(a, "")).arrayBuffer());
+		const replay = await post(a, "");
+		expect(replay.headers.get("Idempotency-Replayed")).toBe("true");
+		expect(first).toEqual(png);
+		expect(new Uint8Array(await replay.arrayBuffer())).toEqual(png);
+	});
+
+	it("MG9: text responses keep a leading BOM", async () => {
+		// Response.text() strips a BOM, so compare bytes.
+		const csv = new TextEncoder().encode("\uFEFFid,name");
+		const a = app(() => new Response(csv));
+		expect(new Uint8Array(await (await post(a, "")).arrayBuffer())).toEqual(csv);
+		expect(new Uint8Array(await (await post(a, "")).arrayBuffer())).toEqual(csv);
+	});
+
+	it("MG10: a 2xx response whose body fails releases the key", async () => {
+		let runs = 0;
+		const a = app(() => {
+			runs++;
+			const body = new ReadableStream({
+				start(ctrl) {
+					ctrl.error(new Error("upstream reset"));
+				},
+			});
+			return new Response(body);
+		});
+		expect((await post(a, "")).status).toBe(500);
+		expect((await post(a, "")).status).toBe(500);
+		expect(runs).toBe(2);
+	});
+
+	it("MG11: methods are matched case-insensitively", async () => {
+		const a = new Hono();
+		a.use(
+			"/api",
+			idempotency({
+				store: memoryStore(),
+				dangerouslyAllowGlobalKeys: true,
+				methods: ["post"],
+				required: true,
+			}),
+		);
+		a.post("/api", (c) => c.text("ok"));
+		expect((await a.request("/api", { method: "POST" })).status).toBe(400);
 	});
 });
 

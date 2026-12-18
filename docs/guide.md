@@ -18,7 +18,7 @@ option in detail. Every TypeScript example here is type-checked in CI.
 2. The key comes from `headerName` (or from `key`). No key: the request passes through, unless
    `required: true`, which returns `400 MISSING_KEY`.
 3. The key is checked against `maxKeyLength` and the body against `maxBodySize`.
-4. The request is fingerprinted (by default, SHA-256 of method, path and body).
+4. The request is fingerprinted (by default, SHA-256 of method, path, query string and body bytes).
 5. If the store has a finished record for the key, its response is replayed with
    `Idempotency-Replayed: true`. A different fingerprint returns `422 FINGERPRINT_MISMATCH`.
    A record that is still processing returns `409 CONFLICT`.
@@ -96,7 +96,7 @@ const store = d1Store({
 });
 
 const app = new Hono();
-app.use("/api/*", idempotency({ store, cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "anon" }));
+app.use("/api/*", idempotency({ store, cacheKeyPrefix: (c) => c.get("userId") as string }));
 ```
 
 Expired rows are ignored but stay in the table until you [purge](#purging-expired-records) them.
@@ -134,7 +134,7 @@ import { kvStore } from "hono-idempotency/stores/cloudflare-kv";
 const store = kvStore({ namespace: env.IDEMPOTENCY_KV, ttl: 86400 }); // seconds, at least 60
 
 const app = new Hono();
-app.use("/api/*", idempotency({ store, cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "anon" }));
+app.use("/api/*", idempotency({ store, cacheKeyPrefix: (c) => c.get("userId") as string }));
 ```
 
 KV is eventually consistent. Two concurrent requests with the same key that reach different edge
@@ -245,7 +245,7 @@ idempotency({ store: memoryStore(), cacheKeyPrefix: "production" });
 
 idempotency({
 	store: memoryStore(),
-	cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "default",
+	cacheKeyPrefix: (c) => c.get("userId") as string,
 });
 ```
 
@@ -254,7 +254,7 @@ The callback receives Hono's base `Context`, so a typed variable needs a cast:
 
 ### `fingerprint`
 
-The default fingerprint is a SHA-256 of the method, path and body. Replace it to decide yourself
+The default fingerprint is a SHA-256 of the method, path, query string and body bytes. Replace it to decide yourself
 what counts as the same request:
 
 ```ts
@@ -307,7 +307,7 @@ idempotency({
 	maxBodySize: 1024 * 1024, // no default
 	fingerprint: (c) => `${c.req.method}:${c.req.path}`,
 	skipRequest: (c) => c.req.path === "/api/health",
-	cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "default",
+	cacheKeyPrefix: (c) => c.get("userId") as string,
 	onError: (error, c) => c.json({ error: error.title }, 400),
 	onCacheHit: (key) => console.log("hit", key),
 	onCacheMiss: (key) => console.log("miss", key),
