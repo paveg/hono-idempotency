@@ -37,7 +37,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 | `required` | `boolean` | Require key on all requests (default: `false`) |
 | `methods` | `string[]` | HTTP methods to apply (default: `["POST", "PATCH"]`) |
 | `maxKeyLength` | `number` | Max key byte length in UTF-8 (default: 256) |
-| `maxBodySize` | `number` | Max request body size in bytes. Pre-checked via Content-Length, enforced against actual body |
+| `maxBodySize` | `number` | Max request body size in bytes. Pre-checked via Content-Length, then metered while the body streams in (reading stops at the limit) |
 | `skipRequest` | `(c: Context) => boolean \| Promise<boolean>` | Per-request opt-out |
 | `onError` | `(error: ProblemDetail, c: Context) => Response \| Promise<Response>` | Custom error response |
 | `cacheKeyPrefix` | `string \| ((c: Context) => string \| Promise<string>)` | Multi-tenant key prefix |

@@ -150,7 +150,7 @@ idempotency({
 | `required` | `false` | Reject requests without a key with `400 MISSING_KEY`. |
 | `methods` | `["POST", "PATCH"]` | Methods the middleware applies to. |
 | `maxKeyLength` | `256` | Longest key, in UTF-8 bytes. |
-| `maxBodySize` | none | Largest body in bytes, checked against `Content-Length` and the real body. |
+| `maxBodySize` | none | Largest body in bytes, checked against `Content-Length` and counted while the body streams in. |
 | `fingerprint` | SHA-256 of method, path and body | `(c) => string`. Decide what counts as "the same request". |
 | `cacheKeyPrefix` | none | String or `(c) => string`. Namespace keys per user or tenant. See [below](#cachekeyprefix). |
 | `dangerouslyAllowGlobalKeys` | `false` | Silence the warning about a missing `cacheKeyPrefix` in single-tenant apps. |

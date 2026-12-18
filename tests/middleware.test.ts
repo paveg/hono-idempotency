@@ -2021,6 +2021,319 @@ describe("idempotency middleware", () => {
 			expect(res2.status).toBe(200);
 			expect(await res2.text()).toBe("ok");
 		});
+
+		const streamRequest = (chunks: Uint8Array[], key: string, endless = false) => {
+			let pulled = 0;
+			let i = 0;
+			const body = new ReadableStream<Uint8Array>(
+				{
+					pull(controller) {
+						if (!endless && i >= chunks.length) return controller.close();
+						const chunk = chunks[i++ % chunks.length];
+						pulled += chunk.byteLength;
+						controller.enqueue(chunk);
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			const init: RequestInit & { duplex: "half" } = {
+				method: "POST",
+				body,
+				headers: { "Idempotency-Key": key },
+				duplex: "half",
+			};
+			return {
+				request: new Request("http://localhost/api/data", init),
+				pulled: () => pulled,
+			};
+		};
+
+		it("stops reading an endless chunked body once it passes maxBodySize", async () => {
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 100,
+				}),
+			);
+			app.post("/api/data", (c) => c.text("ok"));
+
+			const { request, pulled } = streamRequest([new Uint8Array(64)], "key-endless", true);
+			const res = await app.fetch(request);
+			expect(res.status).toBe(413);
+			expect((await res.json()).code).toBe("BODY_TOO_LARGE");
+			expect(pulled()).toBe(128);
+		});
+
+		it("counts bytes across chunks: exactly maxBodySize passes, one more byte is 413", async () => {
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 4,
+				}),
+			);
+			app.post("/api/data", async (c) => c.json(await c.req.json()));
+
+			// '"é"' is 4 bytes; the 2-byte "é" is split across chunks
+			const atLimit = new TextEncoder().encode('"é"');
+			const res = await app.fetch(
+				streamRequest([atLimit.subarray(0, 2), atLimit.subarray(2)], "key-at-limit")
+					.request,
+			);
+			expect(res.status).toBe(200);
+			expect(await res.json()).toBe("é");
+
+			const overLimit = new TextEncoder().encode('"é "');
+			const res2 = await app.fetch(
+				streamRequest([overLimit.subarray(0, 2), overLimit.subarray(2)], "key-over-limit")
+					.request,
+			);
+			expect(res2.status).toBe(413);
+		});
+
+		it("buffers a body of many small chunks under maxBodySize intact", async () => {
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 100,
+				}),
+			);
+			app.post("/api/data", async (c) => c.text(await c.req.text()));
+
+			const chunks = ["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc", "dddddddddd", "e"].map((t) =>
+				new TextEncoder().encode(t),
+			);
+			const res = await app.fetch(streamRequest(chunks, "key-many-chunks").request);
+			expect(res.status).toBe(200);
+			expect(await res.text()).toBe(
+				"a".repeat(10) + "b".repeat(10) + "c".repeat(10) + "d".repeat(10) + "e",
+			);
+		});
+
+		it("still returns 413 when cancelling the stream fails", async () => {
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 4,
+				}),
+			);
+			app.post("/api/data", (c) => c.text("ok"));
+
+			// Left open so that cancel reaches the source.
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.enqueue(new TextEncoder().encode("x".repeat(8)));
+				},
+				cancel() {
+					throw new Error("cancel failed");
+				},
+			});
+			const init: RequestInit & { duplex: "half" } = {
+				method: "POST",
+				body,
+				headers: { "Idempotency-Key": "key-cancel-fails" },
+				duplex: "half",
+			};
+			const res = await app.fetch(new Request("http://localhost/api/data", init));
+			expect(res.status).toBe(413);
+		});
+
+		it("meters the body before a key extractor that reads it", async () => {
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 100,
+					key: async (c) => (await c.req.json<{ id?: string }>()).id,
+				}),
+			);
+			app.post("/api/data", async (c) => c.json(await c.req.json()));
+
+			const { request, pulled } = streamRequest([new Uint8Array(64)], "unused", true);
+			const res = await app.fetch(request);
+			expect(res.status).toBe(413);
+			expect(pulled()).toBe(128);
+
+			const declared = await app.request("/api/data", {
+				method: "POST",
+				headers: { "Content-Length": "1000" },
+				body: JSON.stringify({ id: "evt_1", pad: "x".repeat(980) }),
+			});
+			expect(declared.status).toBe(413);
+
+			const ok = await app.request("/api/data", {
+				method: "POST",
+				body: JSON.stringify({ id: "evt_2" }),
+			});
+			expect(ok.status).toBe(200);
+			expect(await ok.json()).toEqual({ id: "evt_2" });
+		});
+
+		it("rejects a declared Content-Length over maxBodySize before a key extractor reads", async () => {
+			let pulled = 0;
+			const body = new ReadableStream<Uint8Array>(
+				{
+					pull(controller) {
+						pulled += 64;
+						controller.enqueue(new Uint8Array(64));
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 100,
+					key: async (c) => (await c.req.json<{ id?: string }>()).id,
+				}),
+			);
+			app.post("/api/data", (c) => c.text("ok"));
+			const init: RequestInit & { duplex: "half" } = {
+				method: "POST",
+				body,
+				headers: { "Content-Length": "1000000" },
+				duplex: "half",
+			};
+			const res = await app.fetch(new Request("http://localhost/api/data", init));
+			expect(res.status).toBe(413);
+			expect(pulled).toBe(0);
+		});
+
+		it("cancels the body stream once it passes maxBodySize", async () => {
+			let cancelled = false;
+			const body = new ReadableStream<Uint8Array>({
+				pull(controller) {
+					controller.enqueue(new Uint8Array(64));
+				},
+				cancel() {
+					cancelled = true;
+				},
+			});
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 100,
+				}),
+			);
+			app.post("/api/data", (c) => c.text("ok"));
+			const init: RequestInit & { duplex: "half" } = {
+				method: "POST",
+				body,
+				headers: { "Idempotency-Key": "key-cancel" },
+				duplex: "half",
+			};
+			const res = await app.fetch(new Request("http://localhost/api/data", init));
+			expect(res.status).toBe(413);
+			expect(cancelled).toBe(true);
+		});
+
+		it("accepts a body cached by an earlier middleware that is exactly maxBodySize", async () => {
+			const app = new Hono();
+			app.use("/api/*", async (c, next) => {
+				await c.req.text();
+				await next();
+			});
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 10,
+				}),
+			);
+			app.post("/api/data", (c) => c.text("ok"));
+			const res = await app.request("/api/data", {
+				method: "POST",
+				headers: { "Idempotency-Key": "key-cached-exact" },
+				body: "x".repeat(10),
+			});
+			expect(res.status).toBe(200);
+		});
+
+		it("treats maxBodySize null as no limit", async () => {
+			const { app } = createApp({ maxBodySize: null as unknown as number });
+			const res = await app.request("/api/text", {
+				method: "POST",
+				headers: { "Idempotency-Key": "key-null-limit" },
+				body: "x".repeat(10000),
+			});
+			expect(res.status).toBe(200);
+		});
+
+		it("lets the handler read the body after the middleware metered it", async () => {
+			const { app } = createApp({ maxBodySize: 1024 });
+			const res = await app.request("/api/create", {
+				method: "POST",
+				headers: {
+					"Idempotency-Key": "key-handler-read",
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ id: 1 }),
+			});
+			expect(res.status).toBe(201);
+			expect(await res.json()).toEqual({ id: 1 });
+		});
+
+		it("checks a body cached by an earlier middleware against maxBodySize", async () => {
+			const app = new Hono();
+			app.use("/api/*", async (c, next) => {
+				await c.req.text();
+				await next();
+			});
+			app.use(
+				"/api/*",
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: 10,
+				}),
+			);
+			app.post("/api/data", async (c) => c.text(await c.req.text()));
+
+			const ok = await app.request("/api/data", {
+				method: "POST",
+				headers: { "Idempotency-Key": "key-cached-ok" },
+				body: "cached",
+			});
+			expect(ok.status).toBe(200);
+			expect(await ok.text()).toBe("cached");
+
+			const tooLarge = await app.request("/api/data", {
+				method: "POST",
+				headers: { "Idempotency-Key": "key-cached-large" },
+				body: "x".repeat(11),
+			});
+			expect(tooLarge.status).toBe(413);
+		});
+
+		it.each([Number.NaN, -1, "16"])("throws on invalid maxBodySize %s", (maxBodySize) => {
+			expect(() =>
+				idempotency({
+					store: memoryStore(),
+					dangerouslyAllowGlobalKeys: true,
+					maxBodySize: maxBodySize as number,
+				}),
+			).toThrow("maxBodySize");
+		});
 	});
 
 	// Defensive: replayResponse with out-of-range stored status

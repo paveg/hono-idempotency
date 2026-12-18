@@ -46,9 +46,11 @@ export interface IdempotencyOptions {
 	maxKeyLength?: number;
 	/**
 	 * Maximum request body size in bytes. Pre-checked via Content-Length header,
-	 * then enforced against actual body byte length.
-	 * Only applies when the request has a key (from the header or `key`).
-	 * Requests without a key bypass this check regardless of this setting.
+	 * then counted while the body streams in: no more than this many bytes are
+	 * buffered. Must be a non-negative number.
+	 * With a header key, requests without the header bypass this check. With
+	 * `key`, the body is metered before `key` runs, so every request is checked.
+	 * After a 413 the body cannot be read, including in `onError`.
 	 */
 	maxBodySize?: number;
 	/** Should be a lightweight, side-effect-free predicate. Avoid reading the request body. */

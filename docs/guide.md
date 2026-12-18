@@ -269,8 +269,12 @@ idempotency({
 
 ### `maxBodySize`
 
-No limit by default. When set, `Content-Length` is checked first and then the real body, and a
-larger request gets `413 BODY_TOO_LARGE`. It only applies to requests that have a key.
+No limit by default. When set, `Content-Length` is checked first and the body is counted as it
+streams in, so no more than `maxBodySize` bytes are buffered; a larger request gets
+`413 BODY_TOO_LARGE`. It must be a non-negative number. With a header key it only applies to
+requests that have the header. With `key`, the body is metered before `key` runs, since `key` may
+read it, so every request the middleware handles is checked. After a 413 the body can no longer be
+read, including in `onError`.
 
 ### `onCacheHit` and `onCacheMiss`
 

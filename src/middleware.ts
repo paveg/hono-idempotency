@@ -1,3 +1,4 @@
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { getHonoProblemDetails } from "./compat.js";
@@ -63,6 +64,51 @@ function shouldWarnGlobalKeys(options: IdempotencyOptions): boolean {
 	return methods.some((m) => MUTATING_METHODS.has(m.toUpperCase()));
 }
 
+/**
+ * Read the request body as text, buffering at most `limit` bytes. Returns
+ * undefined, without reading further, once the body passes the limit, so a
+ * chunked body with no Content-Length cannot grow without bound. The bytes go
+ * into Hono's body cache, so the fingerprint and the handler can read the body
+ * again, and a body an earlier middleware cached is read from there.
+ */
+async function readBodyWithinLimit(c: Context, limit: number): Promise<string | undefined> {
+	if (Object.keys(c.req.bodyCache).length > 0) {
+		const cached = await c.req.arrayBuffer();
+		return cached.byteLength > limit ? undefined : new TextDecoder().decode(cached);
+	}
+
+	// Copy chunks into one buffer that doubles as it fills: holding each chunk
+	// would cost ~200 bytes of overhead per 1-byte chunk.
+	let buffer = new Uint8Array(0);
+	let total = 0;
+	const body = c.req.raw.body;
+	if (body) {
+		const reader = body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			const end = total + value.byteLength;
+			if (end > limit) {
+				// Not awaited: a stream whose cancel never settles must not hang the request.
+				reader.cancel().catch(() => {});
+				return undefined;
+			}
+			if (end > buffer.byteLength) {
+				const grown = new Uint8Array(Math.min(limit, Math.max(end, buffer.byteLength * 2)));
+				grown.set(buffer.subarray(0, total));
+				buffer = grown;
+			}
+			buffer.set(value, total);
+			total = end;
+		}
+	}
+
+	const bytes = buffer.slice(0, total).buffer;
+	// Hono types bodyCache as Partial<Body> but stores the promises the Body methods return.
+	(c.req.bodyCache as Record<string, Promise<ArrayBuffer>>).arrayBuffer = Promise.resolve(bytes);
+	return new TextDecoder().decode(bytes);
+}
+
 export function idempotency(options: IdempotencyOptions) {
 	if (shouldWarnGlobalKeys(options)) {
 		console.warn(GLOBAL_KEYS_WARNING);
@@ -82,6 +128,10 @@ export function idempotency(options: IdempotencyOptions) {
 		onCacheHit,
 		onCacheMiss,
 	} = options;
+	// null has always meant "no limit" to JavaScript callers
+	if (maxBodySize != null && (typeof maxBodySize !== "number" || !(maxBodySize >= 0))) {
+		throw new Error("idempotency: maxBodySize must be a non-negative number");
+	}
 
 	return createMiddleware<IdempotencyEnv>(async (c, next) => {
 		if (!methods.includes(c.req.method)) {
@@ -118,6 +168,24 @@ export function idempotency(options: IdempotencyOptions) {
 			return problemResponse(problem, extraHeaders);
 		};
 
+		// Reads at most maxBodySize bytes into Hono's body cache, so later reads come from there.
+		const bodyOverLimit = async (): Promise<boolean> => {
+			if (maxBodySize == null) return false;
+			const cl = c.req.header("Content-Length");
+			if (cl) {
+				const parsed = Number.parseInt(cl, 10);
+				if (parsed < 0 || parsed > maxBodySize) return true;
+			}
+			return (await readBodyWithinLimit(c, maxBodySize)) === undefined;
+		};
+		const bodyTooLarge = () =>
+			errorResponse(IdempotencyErrors.bodyTooLarge(maxBodySize as number));
+
+		// A key extractor may read the body (e.g. a webhook event ID), so meter it first.
+		if (keyExtractor && (await bodyOverLimit())) {
+			return bodyTooLarge();
+		}
+
 		const key = keyExtractor ? toKey(await keyExtractor(c)) : c.req.header(headerName);
 
 		if (!key) {
@@ -131,15 +199,8 @@ export function idempotency(options: IdempotencyOptions) {
 			return errorResponse(IdempotencyErrors.keyTooLong(maxKeyLength));
 		}
 
-		// Pre-check Content-Length before reading body
-		if (maxBodySize != null) {
-			const cl = c.req.header("Content-Length");
-			if (cl) {
-				const parsed = Number.parseInt(cl, 10);
-				if (parsed < 0 || parsed > maxBodySize) {
-					return errorResponse(IdempotencyErrors.bodyTooLarge(maxBodySize));
-				}
-			}
+		if (!keyExtractor && (await bodyOverLimit())) {
+			return bodyTooLarge();
 		}
 
 		const rawPrefix =
@@ -160,13 +221,6 @@ export function idempotency(options: IdempotencyOptions) {
 
 			const body = await c.req.text();
 
-			if (maxBodySize != null) {
-				const byteLength = encoder.encode(body).length;
-				if (byteLength > maxBodySize) {
-					return errorResponse(IdempotencyErrors.bodyTooLarge(maxBodySize));
-				}
-			}
-
 			const fp = customFingerprint
 				? await customFingerprint(c)
 				: await generateFingerprint(c.req.method, c.req.path, body);
@@ -185,13 +239,6 @@ export function idempotency(options: IdempotencyOptions) {
 		}
 
 		const body = await c.req.text();
-
-		if (maxBodySize != null) {
-			const byteLength = encoder.encode(body).length;
-			if (byteLength > maxBodySize) {
-				return errorResponse(IdempotencyErrors.bodyTooLarge(maxBodySize));
-			}
-		}
 
 		const fp = customFingerprint
 			? await customFingerprint(c)
