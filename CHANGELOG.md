@@ -1,5 +1,11 @@
 # hono-idempotency
 
+## 0.10.4
+
+### Patch Changes
+
+- [`632813b`](https://github.com/paveg/hono-idempotency/commit/632813b3a8de5cd4b30c03de3169ed78d953d2ca) Thanks [@paveg](https://github.com/paveg)! - Security (GHSA-67vj-85vr-23jm): `maxBodySize` now meters the request body as it streams in and stops reading at the limit. Before, a chunked body with no `Content-Length` was buffered in full before the size check, so the limit did not bound memory. A `maxBodySize` that is not a non-negative number now throws.
+
 ## 0.10.3
 
 ### Patch Changes
