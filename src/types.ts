@@ -15,7 +15,10 @@ export interface IdempotencyEnv extends Env {
 export interface StoredResponse {
 	status: number;
 	headers: Record<string, string>;
+	/** UTF-8 text, or base64 when `bodyEncoding` is "base64". */
 	body: string;
+	/** Set when the response body was not valid UTF-8. */
+	bodyEncoding?: "base64";
 }
 
 export interface IdempotencyRecord {

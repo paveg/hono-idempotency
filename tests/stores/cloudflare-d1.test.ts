@@ -1,6 +1,8 @@
+import { createRequire } from "node:module";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { d1Store } from "../../src/stores/cloudflare-d1.js";
+import { type D1DatabaseLike, d1Store } from "../../src/stores/cloudflare-d1.js";
 import { makeRecord, makeResponse } from "../helpers.js";
 
 /**
@@ -22,10 +24,10 @@ function createMockD1(): D1DatabaseMock {
 				if (sql.startsWith("CREATE TABLE")) {
 					return { success: true, meta: { changes: 0 } };
 				}
-				if (sql.startsWith("INSERT OR IGNORE")) {
-					// Params: key, fingerprint, status, response, created_at, key, ttlThreshold
+				if (sql.startsWith("INSERT INTO")) {
+					// Params: key, fingerprint, status, response, created_at, ttlThreshold
 					const key = boundParams[0] as string;
-					const ttlThreshold = boundParams[6] as number | undefined;
+					const ttlThreshold = boundParams[5] as number | undefined;
 					const existing = rows.get(key);
 					if (existing) {
 						// Check TTL: if expired (created_at < threshold), allow overwrite
@@ -109,6 +111,63 @@ interface D1DatabaseMock {
 		first(): Promise<Record<string, unknown> | null>;
 	};
 }
+
+// Real SQLite behind the D1 interface: the Map mock cannot show how SQLite resolves
+// a PRIMARY KEY conflict.
+function sqliteD1(): D1DatabaseLike {
+	const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+	const db = new DatabaseSync(":memory:");
+	return {
+		prepare(sql: string) {
+			let params: unknown[] = [];
+			const stmt = {
+				bind(...p: unknown[]) {
+					params = p;
+					return stmt;
+				},
+				async run() {
+					return {
+						success: true,
+						meta: { changes: Number(db.prepare(sql).run(...params).changes) },
+					};
+				},
+				async first() {
+					return db.prepare(sql).get(...params) ?? null;
+				},
+			};
+			return stmt;
+		},
+	};
+}
+
+describe("d1Store on SQLite", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("D1: lock() refuses a key whose row has not expired", async () => {
+		const store = d1Store({ database: sqliteD1(), ttl: 1 });
+		expect(await store.lock("k", makeRecord("k", "fp-old"))).toBe(true);
+		expect(await store.lock("k", makeRecord("k", "fp-new"))).toBe(false);
+		expect((await store.get("k"))?.fingerprint).toBe("fp-old");
+	});
+
+	it("D2: lock() re-acquires a key whose row expired but was not purged", async () => {
+		const store = d1Store({ database: sqliteD1(), ttl: 1 });
+		await store.lock("k", makeRecord("k", "fp-old"));
+		await store.complete("k", makeResponse());
+		vi.advanceTimersByTime(1001);
+		expect(await store.lock("k", makeRecord("k", "fp-new"))).toBe(true);
+		const saved = await store.get("k");
+		expect(saved?.fingerprint).toBe("fp-new");
+		expect(saved?.status).toBe("processing");
+		expect(saved?.response).toBeUndefined();
+	});
+});
 
 describe("d1Store", () => {
 	beforeEach(() => {

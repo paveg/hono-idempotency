@@ -107,7 +107,7 @@ app.use(
 	"/api/*",
 	idempotency({
 		store: d1Store({ database: env.IDEMPOTENCY_DB }),
-		cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "anon",
+		cacheKeyPrefix: (c) => c.get("userId") as string,
 	}),
 );
 ```
@@ -137,7 +137,7 @@ idempotency({
 	store: memoryStore(),
 	required: true, // 400 when the header is missing
 	maxBodySize: 1024 * 1024, // 413 above 1 MiB
-	cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "default", // isolate tenants
+	cacheKeyPrefix: (c) => c.get("userId") as string, // isolate users
 	skipRequest: (c) => c.req.path === "/api/health",
 });
 ```
@@ -151,7 +151,7 @@ idempotency({
 | `methods` | `["POST", "PATCH"]` | Methods the middleware applies to. |
 | `maxKeyLength` | `256` | Longest key, in UTF-8 bytes. |
 | `maxBodySize` | none | Largest body in bytes, checked against `Content-Length` and counted while the body streams in. |
-| `fingerprint` | SHA-256 of method, path and body | `(c) => string`. Decide what counts as "the same request". |
+| `fingerprint` | SHA-256 of method, path, query string and body bytes | `(c) => string`. Decide what counts as "the same request". |
 | `cacheKeyPrefix` | none | String or `(c) => string`. Namespace keys per user or tenant. See [below](#cachekeyprefix). |
 | `dangerouslyAllowGlobalKeys` | `false` | Silence the warning about a missing `cacheKeyPrefix` in single-tenant apps. |
 | `skipRequest` | none | `(c) => boolean`. Opt a request out. |
@@ -163,7 +163,9 @@ The [guide](docs/guide.md#options-in-detail) has an example for each option.
 ### cacheKeyPrefix
 
 Keys are global by default, so two users who send the same `Idempotency-Key` would get each
-other's stored responses. Scope keys to whoever sends the request:
+other's stored responses. Scope keys to the authenticated user or tenant that your auth middleware
+set. Never build the prefix from a header the client sends: a client can name another tenant and
+read its stored responses.
 
 ```ts
 import { idempotency } from "hono-idempotency";
@@ -171,7 +173,7 @@ import { memoryStore } from "hono-idempotency/stores/memory";
 
 idempotency({
 	store: memoryStore(),
-	cacheKeyPrefix: (c) => c.req.header("X-Tenant-Id") ?? "anon", // or your authenticated user ID
+	cacheKeyPrefix: (c) => c.get("userId") as string, // set by your auth middleware
 });
 ```
 
