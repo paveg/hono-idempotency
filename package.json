@@ -151,7 +151,7 @@
 		"@vitest/coverage-v8": "^5.1.2",
 		"hono": "^4.13.7",
 		"hono-problem-details": "0.13.1",
-		"ioredis": "5.11.1",
+		"ioredis": "6.1.1",
 		"knip": "6.44.1",
 		"lefthook": "2.2.1",
 		"oxfmt": "0.82.0",
