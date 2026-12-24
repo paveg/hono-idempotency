@@ -56,6 +56,7 @@ Stripe-style Idempotency-Key middleware for Hono (v0.8.0). IETF draft-ietf-httpa
 
 ## Conventions
 
+- [docs/principles.md](docs/principles.md): read before adding an option, an export or a dependency, or answering a feature request
 - Package manager: pnpm (not npm)
 - Formatter/linter: oxfmt (tabs, double quotes, semicolons, line width 100, sorted imports) + oxlint (--deny-warnings)
 - Pre-commit hook: lefthook runs oxlint and `oxfmt --check` on staged files
