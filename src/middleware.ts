@@ -22,6 +22,7 @@ const DEFAULT_MAX_KEY_LENGTH = 256;
 const EXCLUDED_STORE_HEADERS = new Set(["set-cookie", "content-length", "transfer-encoding"]);
 const DEFAULT_RETRY_AFTER = "1";
 const REPLAY_HEADER = "Idempotency-Replayed";
+const BINARY_CHUNK = 0x2000;
 const encoder = new TextEncoder();
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 // Lone UTF-16 surrogates make encodeURIComponent throw. A header value cannot
@@ -299,7 +300,7 @@ export function idempotency(options: IdempotencyOptions) {
 		});
 
 		// Rebuild response since we consumed body
-		c.res = new Response(resBytes, {
+		c.res = new Response(bodyOrNull(resBytes, resBytes.byteLength), {
 			status: res.status,
 			headers: res.headers,
 		});
@@ -320,6 +321,11 @@ async function safeHook<C>(
 	}
 }
 
+// A 204 or 205 response must be built with a null body: even an empty one makes Response throw.
+function bodyOrNull<T extends BodyInit>(body: T, length: number): T | null {
+	return length === 0 ? null : body;
+}
+
 // Keeps a leading BOM; throws on bytes that are not UTF-8.
 const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -328,14 +334,27 @@ function encodeBody(bytes: ArrayBuffer): Pick<StoredResponse, "body" | "bodyEnco
 	try {
 		return { body: strictDecoder.decode(bytes) };
 	} catch {
+		// In chunks: one call per byte is slow, and one call for all of them overflows the stack.
+		const view = new Uint8Array(bytes);
 		let binary = "";
-		for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+		for (let i = 0; i < view.length; i += BINARY_CHUNK) {
+			binary += String.fromCharCode.apply(
+				null,
+				view.subarray(i, i + BINARY_CHUNK) as unknown as number[],
+			);
+		}
 		return { body: btoa(binary), bodyEncoding: "base64" };
 	}
 }
 
 function fromBase64(base64: string): Uint8Array<ArrayBuffer> {
-	return Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+	// An index loop, not Uint8Array.from(binary, fn): that walks the string iterator, ~30x slower.
+	const binary = atob(base64);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) {
+		bytes[i] = binary.charCodeAt(i);
+	}
+	return bytes;
 }
 
 function replayResponse(stored: StoredResponse) {
@@ -343,7 +362,7 @@ function replayResponse(stored: StoredResponse) {
 	headers.set(REPLAY_HEADER, "true");
 
 	const body = stored.bodyEncoding === "base64" ? fromBase64(stored.body) : stored.body;
-	return new Response(body, {
+	return new Response(bodyOrNull(body, body.length), {
 		status: clampHttpStatus(stored.status),
 		headers,
 	});
