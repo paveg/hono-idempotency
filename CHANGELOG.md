@@ -1,5 +1,15 @@
 # hono-idempotency
 
+## 0.11.1
+
+### Patch Changes
+
+- [#240](https://github.com/paveg/hono-idempotency/pull/240) [`082d629`](https://github.com/paveg/hono-idempotency/commit/082d629ce36686b1fd3397efea7b07a4a27c749e) Thanks [@paveg](https://github.com/paveg)! - No breaking changes.
+  
+  - A handler that answered with 204 or 205 got a 500 after it had run, and so did every retry. Both now go out as sent and are replayed.
+  - `durableObjectStore().purge()` deleted any value in the object with an old numeric `createdAt`, including the app's own, and threw on a stored `null`. It now touches only idempotency records.
+  - Storing and replaying a binary response is faster: replaying 5 MB took about 330 ms and now takes about 20 ms on Node.js 22.
+
 ## 0.11.0
 
 ### Minor Changes
