@@ -1589,6 +1589,54 @@ describe("idempotency middleware", () => {
 			expect(record?.response).toBeDefined();
 		});
 
+		it.each([204, 205])(
+			"status %i, which allows no body, is sent and replayed",
+			async (status) => {
+				const app = new Hono();
+				app.use(
+					"/api/*",
+					idempotency({ store: memoryStore(), dangerouslyAllowGlobalKeys: true }),
+				);
+				let runs = 0;
+				app.post("/api/empty", () => {
+					runs++;
+					return new Response(null, { status, headers: { "X-Run": String(runs) } });
+				});
+
+				const send = () =>
+					app.request("/api/empty", {
+						method: "POST",
+						headers: { "Idempotency-Key": "key-empty" },
+					});
+				const first = await send();
+				const replay = await send();
+				expect([first.status, replay.status]).toEqual([status, status]);
+				expect(replay.headers.get("Idempotency-Replayed")).toBe("true");
+				expect(replay.headers.get("X-Run")).toBe("1");
+				expect(runs).toBe(1);
+			},
+		);
+
+		it("replays a binary body longer than one encoding chunk byte for byte", async () => {
+			const bytes = Uint8Array.from({ length: 200_001 }, (_, i) => (i * 7 + 200) % 256);
+			const app = new Hono();
+			app.use(
+				"/api/*",
+				idempotency({ store: memoryStore(), dangerouslyAllowGlobalKeys: true }),
+			);
+			app.post("/api/binary", () => new Response(bytes));
+
+			const send = async () => {
+				const res = await app.request("/api/binary", {
+					method: "POST",
+					headers: { "Idempotency-Key": "key-binary" },
+				});
+				return Buffer.from(await res.arrayBuffer());
+			};
+			expect(bytes.length).toBe((await send()).length);
+			expect((await send()).equals(bytes)).toBe(true);
+		});
+
 		it("status 300 is not cached (res.ok = false)", async () => {
 			const store = memoryStore();
 			const app = new Hono();

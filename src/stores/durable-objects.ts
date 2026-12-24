@@ -65,9 +65,11 @@ export function durableObjectStore(options: DurableObjectStoreOptions): Idempote
 			const entries = await storage.list();
 			let count = 0;
 			for (const [key, value] of entries) {
-				const record = value as IdempotencyRecord;
+				// list() returns everything in the object, including what the app stored there.
+				const record = value as Partial<IdempotencyRecord> | null | undefined;
+				if (typeof record?.fingerprint !== "string") continue;
 				// A record without createdAt gives NaN here, which never counts as expired.
-				if (isExpired(record)) {
+				if (isExpired(record as IdempotencyRecord)) {
 					await storage.delete(key);
 					count++;
 				}

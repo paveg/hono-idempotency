@@ -160,6 +160,18 @@ describe("durableObjectStore", () => {
 		expect(await store.get("key-3")).toBeDefined();
 	});
 
+	it("purge() leaves values the app keeps in the same object", async () => {
+		const storage = createMockStorage();
+		const store = durableObjectStore({ storage, ttl: 60_000 });
+		await storage.put("order", { createdAt: Date.now(), total: 5 });
+		await storage.put("cleared", null);
+		await store.lock("key-1", makeRecord("key-1"));
+		vi.advanceTimersByTime(60_000);
+
+		expect(await store.purge()).toBe(1);
+		expect(await storage.get("order")).toBeDefined();
+	});
+
 	it("purge() returns 0 when no records are expired", async () => {
 		const storage = createMockStorage();
 		const store = durableObjectStore({ storage });
