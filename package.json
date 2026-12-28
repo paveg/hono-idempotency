@@ -104,6 +104,7 @@
 		"check:readme": "node scripts/check-readme.mjs",
 		"test:compat": "tsc -p tsconfig.compat.json",
 		"test:attw": "attw --pack .",
+		"test:dist": "node --test \"tests/package/*.test.mjs\"",
 		"release": "pnpm build && changeset publish",
 		"version-packages": "changeset version && pnpm lint:fix"
 	},
